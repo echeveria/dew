@@ -72,9 +72,12 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', visible)
   }, [loadPoints])
 
-  // a sign-in link opens the app; confirm it here, then show the map
+  // a sign-in link opens the app; confirm it here, once (opening the link
+  // fires both hashchange and popstate), then show the map
+  const confirmed = useRef('')
   useEffect(() => {
-    if (route.name !== 'login') return
+    if (route.name !== 'login' || confirmed.current === route.token) return
+    confirmed.current = route.token
     setToast(t.signingIn)
     api.confirm(route.token, t.lang).then(answer => {
       setUser(answer.user)

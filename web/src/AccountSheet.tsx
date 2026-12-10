@@ -63,7 +63,12 @@ function SignIn({ toast }: { toast(text: string): void }) {
         <div className="mb-2 text-4xl">📬</div>
         <p className="text-[15px]">{t.linkSent}</p>
         <p className="mt-1 text-sm font-medium">{email}</p>
-        {devLink && <a className="mt-3 block text-sm break-all text-teal-700 underline dark:text-teal-300" href={devLink}>{t.devLink}: {devLink}</a>}
+        {devLink && (
+          <div className="mt-4 rounded-2xl bg-white/70 p-3 dark:bg-slate-900/60">
+            <p className="mb-2 text-sm">{t.devNoMail}</p>
+            <a href={devLink} className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-teal-600 px-4 font-medium text-white">{t.devLink}</a>
+          </div>
+        )}
       </div>
     )
   }
