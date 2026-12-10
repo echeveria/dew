@@ -1,0 +1,187 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { buildApp, type Context } from '../src/app.ts'
+import type { PushRow } from '../src/db.ts'
+import type { ForecastSource } from '../src/metno.ts'
+import type { Message } from '../src/push.ts'
+import { notify } from '../src/weather.ts'
+
+/** A MET Norway answer for the next three days: warm, humid nights, wet mornings. */
+function muggyForecast(): string {
+  const start = new Date()
+  start.setUTCMinutes(0, 0, 0)
+  const timeseries = Array.from({ length: 72 }, (_, i) => {
+    const time = new Date(start.getTime() + i * 3600_000)
+    const hour = (time.getUTCHours() + 3) % 24
+    return {
+      time: time.toISOString(),
+      data: {
+        instant: { details: { air_temperature: hour > 10 && hour < 18 ? 24 : 15, relative_humidity: hour < 9 ? 96 : 70, wind_speed: 2 } },
+        next_1_hours: { summary: { symbol_code: 'cloudy' }, details: { precipitation_amount: 0 } }
+      }
+    }
+  })
+  return JSON.stringify({ properties: { meta: { updated_at: start.toISOString() }, timeseries } })
+}
+
+let context: Context
+let mail: { to: string; text: string }[]
+let pushed: { device: PushRow; message: Message }[]
+let fetches: number
+
+const source: ForecastSource = async () => {
+  fetches++
+  return { changed: true, body: muggyForecast(), expiresAt: Date.now() + 3600_000, lastModified: 'x' }
+}
+
+beforeEach(async () => {
+  mail = []
+  pushed = []
+  fetches = 0
+  context = await buildApp({
+    dbPath: ':memory:',
+    admins: ['boss@example.org'],
+    publicUrl: 'https://rosa.example',
+    mailer: { send: async (to, _subject, text) => { mail.push({ to, text }) } },
+    pusher: { publicKey: 'test-key', send: async (device, message) => { pushed.push({ device, message }); return 'sent' } },
+    source,
+    secureCookies: false
+  })
+})
+
+afterEach(async () => { await context.app.close() })
+
+async function signIn(email: string): Promise<string> {
+  const asked = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email, lang: 'bg' } })
+  expect(asked.statusCode).toBe(200)
+  const token = mail.at(-1)!.text.match(/#\/login\/([\w-]+)/)![1]
+  const confirmed = await context.app.inject({ method: 'POST', url: '/api/login/confirm', payload: { token } })
+  expect(confirmed.statusCode).toBe(200)
+  const cookie = confirmed.cookies.find(c => c.name === 'rosa_session')!
+  return `rosa_session=${cookie.value}`
+}
+
+describe('signing in by email', () => {
+  it('sends a link that works once', async () => {
+    await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'Ana@Example.org' } })
+    expect(mail[0].to).toBe('ana@example.org')
+    const token = mail[0].text.match(/#\/login\/([\w-]+)/)![1]
+    const first = await context.app.inject({ method: 'POST', url: '/api/login/confirm', payload: { token } })
+    expect(first.json().user).toEqual({ email: 'ana@example.org', lang: 'bg', admin: false })
+    const again = await context.app.inject({ method: 'POST', url: '/api/login/confirm', payload: { token } })
+    expect(again.statusCode).toBe(400)
+  })
+
+  it('does not send a second mail within a minute', async () => {
+    await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
+    const second = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
+    expect(second.statusCode).toBe(429)
+  })
+
+  it('rejects what is not an email', async () => {
+    const response = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'nope' } })
+    expect(response.statusCode).toBe(400)
+  })
+})
+
+describe('points', () => {
+  it('a request waits for the admin, then shows on the map with its forecast', async () => {
+    const ana = await signIn('ana@example.org')
+    const asked = await context.app.inject({
+      method: 'POST', url: '/api/points', headers: { cookie: ana },
+      payload: { name: 'Лозето', lat: 42.15, lon: 24.75, crops: ['grape', 'potato'] }
+    })
+    expect(asked.statusCode).toBe(201)
+    const id = asked.json().point.id
+    expect(asked.json().point.status).toBe('pending')
+
+    // others do not see it yet
+    const anonymous = await context.app.inject({ method: 'GET', url: '/api/points' })
+    expect(anonymous.json().points).toEqual([])
+    // Ana does, as pending
+    const hers = await context.app.inject({ method: 'GET', url: '/api/points', headers: { cookie: ana } })
+    expect(hers.json().points[0].status).toBe('pending')
+    // only the admin approves
+    const denied = await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: ana }, payload: { status: 'approved' } })
+    expect(denied.statusCode).toBe(403)
+    const boss = await signIn('boss@example.org')
+    const all = await context.app.inject({ method: 'GET', url: '/api/points', headers: { cookie: boss } })
+    expect(all.json().points[0].requester).toBe('ana@example.org')
+    const approved = await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: boss }, payload: { status: 'approved' } })
+    expect(approved.json().point.status).toBe('approved')
+
+    const detail = await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
+    expect(detail.statusCode).toBe(200)
+    const body = detail.json()
+    expect(body.kinds).toEqual(['blight', 'downy', 'rain', 'storm', 'frost', 'heat'])
+    expect(body.weather.days.length).toBeGreaterThan(1)
+    expect(body.weather.steps.length).toBeGreaterThan(10)
+    expect(body.weather.alerts.some((alert: { kind: string }) => alert.kind === 'blight')).toBe(true)
+    // the forecast is kept until it expires
+    await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
+    expect(fetches).toBe(1)
+
+    const map = await context.app.inject({ method: 'GET', url: '/api/points' })
+    expect(map.json().points[0].risk.blight).toBeGreaterThanOrEqual(1)
+  })
+
+  it('checks what is asked for', async () => {
+    const ana = await signIn('ana@example.org')
+    for (const payload of [
+      { name: '', lat: 42, lon: 24, crops: [] },
+      { name: 'x', lat: 95, lon: 24, crops: [] },
+      { name: 'x', lat: 42, lon: 24, crops: ['bananas'] }
+    ]) {
+      const response = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: ana }, payload })
+      expect(response.statusCode).toBe(400)
+    }
+    const anonymous = await context.app.inject({ method: 'POST', url: '/api/points', payload: { name: 'x', lat: 42, lon: 24, crops: [] } })
+    expect(anonymous.statusCode).toBe(401)
+  })
+
+  it('an admin point needs no approval', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Нива', lat: 43, lon: 25, crops: ['potato'] } })
+    expect(made.json().point.status).toBe('approved')
+  })
+})
+
+describe('warnings', () => {
+  it('reach the phones of people subscribed to that kind, once', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Нивата', lat: 42.2, lon: 24.7, crops: ['potato'] } })
+    const id = made.json().point.id
+    const ana = await signIn('ana@example.org')
+    const sub = await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { kinds: ['blight', 'downy'] } })
+    // downy does not apply to potatoes and is dropped
+    expect(sub.json().subscribed).toEqual(['blight'])
+    await context.app.inject({ method: 'POST', url: '/api/push', headers: { cookie: ana }, payload: { endpoint: 'https://push.example/ana', keys: { p256dh: 'k', auth: 'a' } } })
+    // someone subscribed only to frost hears nothing about blight
+    const ivo = await signIn('ivo@example.org')
+    await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ivo }, payload: { kinds: ['frost'] } })
+    await context.app.inject({ method: 'POST', url: '/api/push', headers: { cookie: ivo }, payload: { endpoint: 'https://push.example/ivo', keys: { p256dh: 'k', auth: 'a' } } })
+
+    await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
+    const point = context.db.prepare('SELECT * FROM points WHERE id = ?').get(id) as never
+    const notifier = { db: context.db, pusher: { publicKey: '', send: async (device: PushRow, message: Message) => { pushed.push({ device, message }); return 'sent' as const } }, publicUrl: 'https://rosa.example', log: () => {} }
+    await notify(notifier, point)
+    expect(pushed.length).toBeGreaterThan(0)
+    expect(pushed.every(p => p.device.endpoint === 'https://push.example/ana')).toBe(true)
+    expect(pushed[0].message.title).toContain('Мана по картофите')
+    expect(pushed[0].message.url).toBe(`https://rosa.example/#/p/${id}`)
+
+    const count = pushed.length
+    await notify(notifier, point)
+    expect(pushed.length).toBe(count)
+  })
+
+  it('unsubscribes when no kinds are left', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Нивата', lat: 42.2, lon: 24.7, crops: [] } })
+    const id = made.json().point.id
+    await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: boss }, payload: { kinds: ['rain'] } })
+    const off = await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: boss }, payload: { kinds: [] } })
+    expect(off.json().subscribed).toBeNull()
+    const list = await context.app.inject({ method: 'GET', url: '/api/subscriptions', headers: { cookie: boss } })
+    expect(list.json().subscriptions).toEqual([])
+  })
+})

@@ -1,0 +1,86 @@
+import type { Alert, Crop, KindId } from './alerts.ts'
+
+// The words the server and the app share: the kinds of warning, the crops,
+// and the sentence a notification carries. The app's own interface texts
+// are in web/src/texts.ts.
+
+export type Lang = 'bg' | 'en'
+export const LANGS: readonly Lang[] = ['bg', 'en']
+
+interface Shared {
+  kinds: Record<KindId, { name: string; about: string }>
+  crops: Record<Crop, string>
+  levels: { 1: string; 2: string }
+  alert(alert: Alert): string
+}
+
+const bg: Shared = {
+  kinds: {
+    blight: { name: 'Мана по картофите', about: 'Критерии на Хътън: два поредни дни с минимум ≥10 °C и поне 6 часа влажност ≥90 %.' },
+    downy: { name: 'Мана по лозата', about: 'Правилото 3–10: средна температура ≥10 °C и ≥10 мм дъжд за денонощие-две (април–август).' },
+    rain: { name: 'Дъжд', about: 'Над 5 мм за деня; над 20 мм е силен дъжд.' },
+    storm: { name: 'Буря', about: 'Гръмотевици или пориви на вятъра над 15 м/с.' },
+    frost: { name: 'Слана', about: 'Минимална температура до 2 °C; до 0 °C е сигурна слана.' },
+    heat: { name: 'Жега', about: 'Максимална температура над 32 °C.' }
+  },
+  crops: { potato: 'картофи', tomato: 'домати', grape: 'лозе', orchard: 'овощна градина', vegetables: 'зеленчуци', field: 'полски култури' },
+  levels: { 1: 'внимание', 2: 'опасност' },
+  alert(alert) {
+    const f = alert.facts
+    switch (alert.kind) {
+      case 'blight': return f.period
+        ? `Период на Хътън: ${f.wetHours} ч. влажност ≥90 % при минимум ${f.tempMin.toFixed(0)} °C, втори пореден ден.`
+        : `Ден с условия за мана: ${f.wetHours} ч. влажност ≥90 % при минимум ${f.tempMin.toFixed(0)} °C.`
+      case 'downy': return `${f.rain} мм дъжд за денонощие-две при средно ${f.tempMean} °C: условия за първично заразяване.`
+      case 'rain': return `${f.rain} мм дъжд.`
+      case 'storm': return f.thunder ? `Гръмотевици, пориви до ${f.gust} м/с.` : `Пориви до ${f.gust} м/с.`
+      case 'frost': return `Минимум ${f.tempMin.toFixed(0)} °C.`
+      case 'heat': return `Максимум ${f.tempMax.toFixed(0)} °C.`
+    }
+  }
+}
+
+const en: Shared = {
+  kinds: {
+    blight: { name: 'Potato blight', about: 'Hutton criteria: two days in a row with a minimum of 10 °C or more and at least 6 hours of humidity at 90 % or more.' },
+    downy: { name: 'Grape downy mildew', about: 'The 3-10 rule: a mean of 10 °C or more and 10 mm of rain or more over a day or two (April to August).' },
+    rain: { name: 'Rain', about: 'Over 5 mm in a day; over 20 mm is heavy rain.' },
+    storm: { name: 'Storm', about: 'Thunder, or gusts over 15 m/s.' },
+    frost: { name: 'Frost', about: 'A minimum of 2 °C or less; 0 °C or less is certain frost.' },
+    heat: { name: 'Heat', about: 'A maximum over 32 °C.' }
+  },
+  crops: { potato: 'potatoes', tomato: 'tomatoes', grape: 'vineyard', orchard: 'orchard', vegetables: 'vegetables', field: 'field crops' },
+  levels: { 1: 'watch', 2: 'warning' },
+  alert(alert) {
+    const f = alert.facts
+    switch (alert.kind) {
+      case 'blight': return f.period
+        ? `Hutton period: ${f.wetHours} h of humidity at 90 % or more with a minimum of ${f.tempMin.toFixed(0)} °C, the second day in a row.`
+        : `A blight day: ${f.wetHours} h of humidity at 90 % or more with a minimum of ${f.tempMin.toFixed(0)} °C.`
+      case 'downy': return `${f.rain} mm of rain over a day or two at a mean of ${f.tempMean} °C: conditions for primary infection.`
+      case 'rain': return `${f.rain} mm of rain.`
+      case 'storm': return f.thunder ? `Thunder, gusts up to ${f.gust} m/s.` : `Gusts up to ${f.gust} m/s.`
+      case 'frost': return `A minimum of ${f.tempMin.toFixed(0)} °C.`
+      case 'heat': return `A maximum of ${f.tempMax.toFixed(0)} °C.`
+    }
+  }
+}
+
+export const SHARED: Record<Lang, Shared> = { bg, en }
+
+export function isLang(value: unknown): value is Lang {
+  return value === 'bg' || value === 'en'
+}
+
+const locales: Record<Lang, string> = { bg: 'bg-BG', en: 'en-GB' }
+
+/** "Thursday 12 June" in the language, for a YYYY-MM-DD date. */
+export function dayName(date: string, lang: Lang, style: 'long' | 'short' = 'long'): string {
+  const [y, m, d] = date.split('-').map(Number)
+  return new Intl.DateTimeFormat(locales[lang], { weekday: style, day: 'numeric', month: style === 'long' ? 'long' : 'short', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(y, m - 1, d)))
+}
+
+export function locale(lang: Lang): string {
+  return locales[lang]
+}
