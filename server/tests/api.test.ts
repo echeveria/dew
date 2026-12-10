@@ -71,6 +71,16 @@ describe('signing in by email', () => {
     expect(again.statusCode).toBe(400)
   })
 
+  it('links back to the address the app was opened at when no public address is set', async () => {
+    await context.app.close()
+    context = await buildApp({
+      dbPath: ':memory:', admins: [], mailer: { send: async (to, _subject, text) => { mail.push({ to, text }) } },
+      pusher: { publicKey: '', send: async () => 'sent' }, source, secureCookies: false
+    })
+    await context.app.inject({ method: 'POST', url: '/api/login', headers: { host: 'localhost:3002' }, payload: { email: 'ana@example.org' } })
+    expect(mail[0].text).toContain('http://localhost:3002/#/login/')
+  })
+
   it('does not send a second mail within a minute', async () => {
     await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
     const second = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })

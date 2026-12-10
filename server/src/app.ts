@@ -14,7 +14,8 @@ export interface Options {
   dbPath: string
   /** Emails that may approve and edit points. */
   admins: string[]
-  publicUrl: string
+  /** The address people open; without it, links go back to the address the request came to. */
+  publicUrl?: string
   mailer: Mailer
   pusher: Pusher
   source: ForecastSource
@@ -76,6 +77,10 @@ export async function buildApp(options: Options): Promise<Context> {
     return user
   }
 
+  function baseUrl(request: FastifyRequest): string {
+    return options.publicUrl ?? `${request.protocol}://${request.headers.host}`
+  }
+
   const field = (body: unknown, key: string): unknown =>
     body && typeof body === 'object' ? (body as Record<string, unknown>)[key] : undefined
 
@@ -103,7 +108,7 @@ export async function buildApp(options: Options): Promise<Context> {
     db.prepare('INSERT INTO login_links (token_hash, email, expires_at) VALUES (?, ?, ?)').run(hashToken(token), email, now + LINK_MINUTES * 60_000)
     // The link opens the app, which then confirms it with a POST: mail
     // scanners that follow links would otherwise use it up.
-    const link = `${options.publicUrl}/#/login/${token}`
+    const link = `${baseUrl(request)}/#/login/${token}`
     const text = lang === 'bg'
       ? `Здравей,\n\nза да влезеш в Роса, отвори тази връзка (важи ${LINK_MINUTES} минути):\n\n${link}\n\nАко не си я искал(а), просто не обръщай внимание на писмото.`
       : `Hello,\n\nto sign in to Rosa, open this link (it works for ${LINK_MINUTES} minutes):\n\n${link}\n\nIf you did not ask for it, ignore this message.`
@@ -346,7 +351,7 @@ export async function buildApp(options: Options): Promise<Context> {
       const result = await options.pusher.send(device, {
         title: lang === 'bg' ? 'Роса' : 'Rosa',
         body: lang === 'bg' ? 'Известията работят. Тук ще идват предупрежденията.' : 'Notifications work. Warnings will arrive here.',
-        url: `${options.publicUrl}/#/`, tag: 'test'
+        url: `${baseUrl(request)}/#/`, tag: 'test'
       }).catch(() => 'failed' as const)
       if (result === 'gone') db.prepare('DELETE FROM push_endpoints WHERE id = ?').run(device.id)
       if (result === 'sent') sent++

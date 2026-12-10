@@ -80,6 +80,7 @@ const bg = {
   pointAdded: 'Точката е добавена.',
   // admin
   admin: 'Администрация',
+  adminOnly: 'Това е само за администратора. Влез с имейла, който е в ROSA_ADMINS.',
   pendingPoints: 'Чакат одобрение',
   allPoints: 'Всички точки',
   approve: 'Одобри',
@@ -171,6 +172,7 @@ const en: Texts = {
   requestSent: 'Request sent. It appears on the map once approved.',
   pointAdded: 'Point added.',
   admin: 'Admin',
+  adminOnly: 'This is for the admin only. Sign in with an email listed in ROSA_ADMINS.',
   pendingPoints: 'Awaiting approval',
   allPoints: 'All points',
   approve: 'Approve',

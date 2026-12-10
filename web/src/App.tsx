@@ -96,6 +96,15 @@ export function App() {
     }
   }, [route, points])
 
+  // the admin list only for the admin; anyone else is told so and sent to the map
+  useEffect(() => {
+    if (route.name === 'admin' && user !== undefined && !user?.admin) {
+      setToast(user ? t.adminOnly : t.errors['not-signed-in'])
+      go(user ? '#/' : '#/account', true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, user])
+
   const close = useCallback(() => go('#/'), [])
   const selected = route.name === 'point' ? route.id : null
   const sheetOpen = route.name !== 'map' && route.name !== 'pick' && route.name !== 'login'

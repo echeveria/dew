@@ -20,7 +20,9 @@ import { round } from './weather.ts'
 const env = process.env
 const production = env.NODE_ENV === 'production'
 const port = Number(env.PORT) || 3002
-const publicUrl = (env.ROSA_PUBLIC_URL ?? `http://localhost:${env.ROSA_DEV ? 5174 : port}`).replace(/\/$/, '')
+// links in mail follow the address the app was opened at unless this is set
+const configuredUrl = env.ROSA_PUBLIC_URL?.replace(/\/$/, '')
+const publicUrl = configuredUrl ?? `http://localhost:${port}`
 const contact = env.ROSA_CONTACT ?? ''
 if (!contact) console.warn('ROSA_CONTACT is not set: MET Norway asks every app to give a way to reach it')
 const dbPath = env.ROSA_DB ?? fileURLToPath(new URL('../rosa.sqlite', import.meta.url))
@@ -33,7 +35,7 @@ keysDb.close()
 const { app, db } = await buildApp({
   dbPath,
   admins: (env.ROSA_ADMINS ?? '').split(',').map(email => email.trim()).filter(Boolean),
-  publicUrl,
+  publicUrl: configuredUrl,
   mailer: env.ROSA_SMTP ? smtpMailer(env.ROSA_SMTP, env.ROSA_MAIL_FROM ?? 'Rosa <rosa@localhost>') : logMailer(text => app.log.info(text)),
   pusher,
   source: metNo(`rosa/0.1 ${contact}`.trim()),
