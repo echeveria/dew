@@ -50,7 +50,8 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
 
 export const api = {
   me: () => call<{ user: User | null }>('GET', '/api/me'),
-  login: (email: string, lang: Lang) => call<{ sent: boolean; devLink?: string }>('POST', '/api/login', { email, lang }),
+  login: (email: string, lang: Lang) => call<{ sent: boolean; devLink?: string; devCode?: string }>('POST', '/api/login', { email, lang }),
+  loginCode: (email: string, code: string, lang: Lang) => call<{ user: User }>('POST', '/api/login/code', { email, code, lang }),
   confirm: (token: string, lang: Lang) => call<{ user: User }>('POST', '/api/login/confirm', { token, lang }),
   logout: () => call('POST', '/api/logout'),
   setLang: (lang: Lang) => call<{ user: User }>('PUT', '/api/me', { lang }),

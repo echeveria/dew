@@ -3,7 +3,7 @@ import type { KindId } from '../../core/src/alerts.ts'
 import { LANGS, type Lang } from '../../core/src/i18n.ts'
 import { api, ApiError, type PointSummary, type User } from './api.ts'
 import { PushNotice } from './PointSheet.tsx'
-import { enablePush, usePushState } from './push.ts'
+import { enablePush, syncPush, usePushState } from './push.ts'
 import { errorText, setLang, useT } from './texts.ts'
 import { Button, Section, Sheet, SheetHeader } from './ui.tsx'
 import { KIND_ICON } from './weather.ts'
@@ -25,7 +25,7 @@ export function AccountSheet({ user, points, onUser, onClose, onOpenPoint, onAdm
       <SheetHeader title={user ? t.account : t.signIn} subtitle={user ? undefined : t.tagline} onClose={onClose} closeLabel={t.close} />
       {user
         ? <Profile user={user} points={points} onUser={onUser} onOpenPoint={onOpenPoint} onAdmin={onAdmin} toast={toast} />
-        : <SignIn toast={toast} />}
+        : <SignIn toast={toast} onUser={onUser} />}
       <Section title={t.language}>
         <LanguagePicker user={user} onUser={onUser} />
       </Section>
@@ -36,13 +36,30 @@ export function AccountSheet({ user, points, onUser, onClose, onOpenPoint, onAdm
   )
 }
 
-function SignIn({ toast }: { toast(text: string): void }) {
+function SignIn({ toast, onUser }: { toast(text: string): void; onUser(user: User): void }) {
   const t = useT()
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
   const [devLink, setDevLink] = useState('')
   const [problem, setProblem] = useState('')
+  const [code, setCode] = useState('')
+  const [devCode, setDevCode] = useState('')
+
+  async function enter(value: string) {
+    setBusy(true)
+    try {
+      const answer = await api.loginCode(email, value, t.lang)
+      onUser(answer.user)
+      toast(t.signedIn)
+      void syncPush()
+    } catch (problem) {
+      toast(errorText(problem instanceof ApiError ? problem.code : 'default'))
+      setCode('')
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -51,6 +68,7 @@ function SignIn({ toast }: { toast(text: string): void }) {
       const answer = await api.login(email, t.lang)
       setSent(true)
       setDevLink(answer.devLink ?? '')
+      setDevCode(answer.devCode ?? '')
       setProblem('')
     } catch (problem) {
       toast(errorText(problem instanceof ApiError ? problem.code : 'default'))
@@ -64,11 +82,24 @@ function SignIn({ toast }: { toast(text: string): void }) {
     return (
       <div className="rounded-3xl bg-teal-50 p-5 text-teal-900 dark:bg-teal-950/50 dark:text-teal-100">
         <div className="mb-2 text-4xl">📬</div>
-        <p className="text-[15px]">{t.linkSent}</p>
+        <p className="text-[15px]">{t.codeSent}</p>
         <p className="mt-1 text-sm font-medium">{email}</p>
+        <form className="mt-4" onSubmit={event => { event.preventDefault(); void enter(code) }}>
+          <label className="mb-1.5 block text-sm font-medium">{t.codeLabel}</label>
+          <input autoFocus required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7}
+            value={code} disabled={busy} placeholder="000000"
+            onChange={event => {
+              const digits = event.target.value.replace(/\D/g, '').slice(0, 6)
+              setCode(digits)
+              if (digits.length === 6) void enter(digits)
+            }}
+            className="h-14 w-full rounded-2xl border border-teal-200 bg-white text-center font-mono text-2xl tracking-[0.5em] text-slate-900 outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15 dark:border-teal-800 dark:bg-slate-800 dark:text-white" />
+          <Button type="submit" disabled={busy || code.length !== 6} className="mt-3 w-full">{t.signIn}</Button>
+        </form>
+        <button type="button" onClick={() => { setSent(false); setCode('') }} className="mt-3 w-full text-sm text-teal-700 underline dark:text-teal-300">{t.otherEmail}</button>
         {devLink && (
           <div className="mt-4 rounded-2xl bg-white/70 p-3 dark:bg-slate-900/60">
-            <p className="mb-2 text-sm">{t.devNoMail}</p>
+            <p className="mb-2 text-sm">{t.devNoMail} <b className="font-mono">{devCode}</b></p>
             <a href={devLink} className="inline-flex min-h-11 w-full items-center justify-center rounded-2xl bg-teal-600 px-4 font-medium text-white">{t.devLink}</a>
           </div>
         )}

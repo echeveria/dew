@@ -3,7 +3,7 @@ import cookie from '@fastify/cookie'
 import { CROPS, isKind, kindsFor, worst } from '../../core/src/alerts.ts'
 import { localDate } from '../../core/src/forecast.ts'
 import { isLang, SHARED, type Lang } from '../../core/src/i18n.ts'
-import { hashToken, newToken, normalEmail } from './auth.ts'
+import { hashToken, newCode, newToken, normalEmail } from './auth.ts'
 import { openDb, type Db, type PointRow, type SubscriptionRow, type UserRow } from './db.ts'
 import type { Mailer } from './mail.ts'
 import type { ForecastSource } from './metno.ts'
@@ -30,6 +30,7 @@ export interface Options {
 const SESSION = 'rosa_session'
 const SESSION_DAYS = 180
 const LINK_MINUTES = 30
+const CODE_TRIES = 5
 const MAX_PENDING = 5
 const MAX_NAME = 60
 
@@ -94,7 +95,36 @@ export async function buildApp(options: Options): Promise<Context> {
 
   const lastMail = new Map<string, number>()
 
-  app.get('/api/me', request => ({ user: userOut(currentUser(request)) }))
+  function setSessionCookie(reply: FastifyReply, session: string) {
+    reply.setCookie(SESSION, session, {
+      path: '/', httpOnly: true, sameSite: 'lax', secure: options.secureCookies, maxAge: SESSION_DAYS * 86400
+    })
+  }
+
+  function startSession(reply: FastifyReply, email: string, given: unknown) {
+    let user = sql.userByEmail.get(email) as unknown as UserRow | undefined
+    if (!user) {
+      sql.addUser.run(email, isLang(given) ? given : 'bg', Date.now())
+      user = sql.userByEmail.get(email) as unknown as UserRow
+    }
+    const session = newToken()
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
+      .run(hashToken(session), user.id, Date.now() + SESSION_DAYS * 86400_000)
+    setSessionCookie(reply, session)
+    return { user: userOut(user) }
+  }
+
+  // The app asks this every time it opens; a session in use is renewed, so
+  // someone who opens the app now and then never has to sign in again.
+  app.get('/api/me', (request, reply) => {
+    const user = currentUser(request)
+    if (user) {
+      const token = request.cookies[SESSION]!
+      db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(Date.now() + SESSION_DAYS * 86400_000, hashToken(token))
+      setSessionCookie(reply, token)
+    }
+    return { user: userOut(user) }
+  })
 
   app.post('/api/login', async (request, reply) => {
     const email = normalEmail(field(request.body, 'email'))
@@ -111,18 +141,39 @@ export async function buildApp(options: Options): Promise<Context> {
     // The link opens the app, which then confirms it with a POST: mail
     // scanners that follow links would otherwise use it up.
     const link = `${baseUrl(request)}/#/login/${token}`
+    // The link may open in another browser than the app (a mail app's own,
+    // or Safari for an app on an iPhone's home screen): the code is typed
+    // into the app that asked, and signs in there.
+    const code = newCode()
+    db.prepare(`INSERT INTO login_codes (email, code_hash, expires_at, tries) VALUES (?, ?, ?, 0)
+      ON CONFLICT(email) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, tries = 0`)
+      .run(email, hashToken(`${email}:${code}`), now + LINK_MINUTES * 60_000)
     const text = lang === 'bg'
-      ? `Здравей,\n\nза да влезеш в Роса, отвори тази връзка (важи ${LINK_MINUTES} минути):\n\n${link}\n\nАко не си я искал(а), просто не обръщай внимание на писмото.`
-      : `Hello,\n\nto sign in to Rosa, open this link (it works for ${LINK_MINUTES} minutes):\n\n${link}\n\nIf you did not ask for it, ignore this message.`
+      ? `Здравей,\n\nкодът ти за вход в Роса е:\n\n    ${code}\n\nВъведи го в приложението. Или отвори тази връзка:\n\n${link}\n\nКодът и връзката важат ${LINK_MINUTES} минути. Ако не си ги искал(а), просто не обръщай внимание на писмото.`
+      : `Hello,\n\nyour code to sign in to Rosa is:\n\n    ${code}\n\nType it into the app. Or open this link:\n\n${link}\n\nThe code and the link work for ${LINK_MINUTES} minutes. If you did not ask for them, ignore this message.`
     try {
-      await options.mailer.send(email, lang === 'bg' ? 'Вход в Роса' : 'Sign in to Rosa', text)
+      await options.mailer.send(email, lang === 'bg' ? `${code} е кодът ти за Роса` : `${code} is your Rosa code`, text)
     } catch (error) {
       request.log.error(error)
       lastMail.delete(email)
       // the mail service's own words (never the key), so whoever set it up sees what to fix
       return reply.code(502).send({ error: 'mail-failed', detail: (error as Error).message.slice(0, 300) })
     }
-    return { sent: true, ...(options.dev ? { devLink: link } : {}) }
+    return { sent: true, ...(options.dev ? { devLink: link, devCode: code } : {}) }
+  })
+
+  app.post('/api/login/code', (request, reply) => {
+    const email = normalEmail(field(request.body, 'email'))
+    const code = String(field(request.body, 'code') ?? '').replace(/\D/g, '')
+    if (!email || code.length !== 6) return fail(reply, 400, 'bad-code')
+    const row = db.prepare('SELECT * FROM login_codes WHERE email = ? AND expires_at > ?').get(email, Date.now()) as { code_hash: string; tries: number } | undefined
+    if (!row || row.tries >= CODE_TRIES) return fail(reply, 400, 'code-expired')
+    if (row.code_hash !== hashToken(`${email}:${code}`)) {
+      db.prepare('UPDATE login_codes SET tries = tries + 1 WHERE email = ?').run(email)
+      return fail(reply, 400, row.tries + 1 >= CODE_TRIES ? 'code-expired' : 'bad-code')
+    }
+    db.prepare('DELETE FROM login_codes WHERE email = ?').run(email)
+    return startSession(reply, email, field(request.body, 'lang'))
   })
 
   app.post('/api/login/confirm', (request, reply) => {
@@ -132,19 +183,9 @@ export async function buildApp(options: Options): Promise<Context> {
     const link = db.prepare('SELECT * FROM login_links WHERE token_hash = ? AND expires_at > ?').get(hash, Date.now()) as { email: string } | undefined
     db.prepare('DELETE FROM login_links WHERE token_hash = ?').run(hash)
     if (!link) return fail(reply, 400, 'bad-link')
-    const given = field(request.body, 'lang')
-    let user = sql.userByEmail.get(link.email) as unknown as UserRow | undefined
-    if (!user) {
-      sql.addUser.run(link.email, isLang(given) ? given : 'bg', Date.now())
-      user = sql.userByEmail.get(link.email) as unknown as UserRow
-    }
-    const session = newToken()
-    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
-      .run(hashToken(session), user.id, Date.now() + SESSION_DAYS * 86400_000)
-    reply.setCookie(SESSION, session, {
-      path: '/', httpOnly: true, sameSite: 'lax', secure: options.secureCookies, maxAge: SESSION_DAYS * 86400
-    })
-    return { user: userOut(user) }
+    // the link and the code are one sign-in: using one ends the other
+    db.prepare('DELETE FROM login_codes WHERE email = ?').run(link.email)
+    return startSession(reply, link.email, field(request.body, 'lang'))
   })
 
   app.post('/api/logout', (request, reply) => {

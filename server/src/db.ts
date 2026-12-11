@@ -33,6 +33,14 @@ export function openDb(path: string): Db {
       email TEXT NOT NULL,
       expires_at INTEGER NOT NULL
     );
+    -- the code in the same mail, for typing into the app that asked for it;
+    -- one per address, a few tries only
+    CREATE TABLE IF NOT EXISTS login_codes (
+      email TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      tries INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS sessions (
       token_hash TEXT PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

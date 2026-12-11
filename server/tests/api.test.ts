@@ -82,6 +82,35 @@ describe('signing in by email', () => {
     expect(mail[0].text).toContain('http://localhost:3002/#/login/')
   })
 
+  it('signs in with the code from the mail, in the app that asked', async () => {
+    await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
+    const code = mail[0].text.match(/^\s+(\d{6})$/m)![1]
+    const wrong = await context.app.inject({ method: 'POST', url: '/api/login/code', payload: { email: 'ana@example.org', code: code === '000000' ? '111111' : '000000' } })
+    expect(wrong.json().error).toBe('bad-code')
+    const right = await context.app.inject({ method: 'POST', url: '/api/login/code', payload: { email: 'Ana@example.org', code: `${code.slice(0, 3)} ${code.slice(3)}` } })
+    expect(right.json().user.email).toBe('ana@example.org')
+    expect(right.cookies.some(c => c.name === 'rosa_session')).toBe(true)
+    // used once
+    const again = await context.app.inject({ method: 'POST', url: '/api/login/code', payload: { email: 'ana@example.org', code } })
+    expect(again.json().error).toBe('code-expired')
+  })
+
+  it('allows only a few guesses at a code', async () => {
+    await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
+    const code = mail[0].text.match(/^\s+(\d{6})$/m)![1]
+    const wrongCode = code === '000000' ? '111111' : '000000'
+    for (let i = 0; i < 5; i++) await context.app.inject({ method: 'POST', url: '/api/login/code', payload: { email: 'ana@example.org', code: wrongCode } })
+    const late = await context.app.inject({ method: 'POST', url: '/api/login/code', payload: { email: 'ana@example.org', code } })
+    expect(late.json().error).toBe('code-expired')
+  })
+
+  it('renews a session in use', async () => {
+    const cookie = await signIn('ana@example.org')
+    const me = await context.app.inject({ method: 'GET', url: '/api/me', headers: { cookie } })
+    expect(me.json().user.email).toBe('ana@example.org')
+    expect(me.cookies.find(c => c.name === 'rosa_session')?.maxAge).toBe(180 * 86400)
+  })
+
   it('does not send a second mail within a minute', async () => {
     await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
     const second = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
