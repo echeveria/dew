@@ -1,5 +1,7 @@
 # Dew (Rosa)
 
+**Try it: https://dew.germanovy.eu**
+
 Forecasts of potato late blight, grape downy mildew, rain, storms, frost and heat for chosen points on a map, with notifications on the phone. Made for Bulgaria. The app speaks Bulgarian and English, and is called Роса (Rosa, "dew") in Bulgarian.
 
 <img src="docs/screenshot-phone.png" width="300" alt="Dew on a phone"> <img src="docs/screenshot-desktop.png" width="520" alt="Dew on a desktop">
