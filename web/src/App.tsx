@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AccountSheet } from './AccountSheet.tsx'
-import { AddPointSheet, Crosshair } from './AddPoint.tsx'
+import { AddPointSheet, Crosshair, EditPointSheet } from './AddPoint.tsx'
 import { AdminSheet } from './AdminSheet.tsx'
 import { api, ApiError, type PointSummary, type User } from './api.ts'
 import { MapView, type MapApi } from './MapView.tsx'
@@ -16,9 +16,11 @@ import { Toast } from './ui.tsx'
 type Route =
   | { name: 'map' } | { name: 'point'; id: number } | { name: 'account' } | { name: 'admin' }
   | { name: 'pick' } | { name: 'add'; lat: number; lon: number } | { name: 'login'; token: string }
+  | { name: 'edit'; id: number }
 
 function readRoute(): Route {
   const parts = location.hash.replace(/^#\/?/, '').split('/')
+  if (parts[0] === 'p' && Number(parts[1]) && parts[2] === 'edit') return { name: 'edit', id: Number(parts[1]) }
   if (parts[0] === 'p' && Number(parts[1])) return { name: 'point', id: Number(parts[1]) }
   if (parts[0] === 'login' && parts[1]) return { name: 'login', token: parts[1] }
   if (parts[0] === 'account') return { name: 'account' }
@@ -118,7 +120,7 @@ export function App() {
   }, [route, user])
 
   const close = useCallback(() => go('#/'), [])
-  const selected = route.name === 'point' ? route.id : null
+  const selected = route.name === 'point' || route.name === 'edit' ? route.id : null
   const sheetOpen = route.name !== 'map' && route.name !== 'pick' && route.name !== 'login'
 
   return (
@@ -163,6 +165,7 @@ export function App() {
 
       {route.name === 'point' && (
         <PointSheet id={route.id} user={user ?? null} onClose={close} onSignIn={() => go('#/account')}
+          onEdit={() => go(`#/p/${route.id}/edit`)}
           onChanged={loadPoints} toast={setToast} />
       )}
       {route.name === 'account' && (
@@ -173,6 +176,11 @@ export function App() {
       )}
       {route.name === 'admin' && user?.admin && (
         <AdminSheet points={points} onClose={close} onChanged={loadPoints} onOpenPoint={id => go(`#/p/${id}`)} toast={setToast} />
+      )}
+      {route.name === 'edit' && user && points.find(p => p.id === route.id) && (
+        <EditPointSheet point={points.find(p => p.id === route.id)!} toast={setToast}
+          onClose={() => go(`#/p/${route.id}`, true)}
+          onSaved={() => { loadPoints(); go(`#/p/${route.id}`, true) }} />
       )}
       {route.name === 'add' && user && (
         <AddPointSheet place={{ lat: route.lat, lon: route.lon }} user={user} onClose={close} toast={setToast}

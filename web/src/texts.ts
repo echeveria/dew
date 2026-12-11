@@ -78,6 +78,10 @@ const bg = {
   badLink: 'Връзката е изтекла или вече е използвана. Поискай нова.',
   // request form
   newPoint: 'Нова точка',
+  editPoint: 'Промени точката',
+  edit: 'Промени',
+  saved: 'Запазено.',
+  cropsHint: 'Културите решават какви предупреждения има: картофи и домати носят мана по картофите, лозе носи мана по лозата.',
   name: 'Име',
   namePlaceholder: 'напр. Лозето в Брестник',
   note: 'Бележка (по желание)',
@@ -105,6 +109,7 @@ const bg = {
     'bad-name': 'Дай име на точката.',
     'too-many-requests': 'Имаш твърде много чакащи заявки.',
     'not-signed-in': 'Първо влез.',
+    'not-yours': 'Можеш да променяш само точки, които ти си заявил.',
     default: 'Нещо се обърка. Опитай пак.'
   } as Record<string, string>
 }
@@ -180,6 +185,10 @@ const en: Texts = {
   noCookie: 'Signed in, but the browser did not keep the session. Open the link in Chrome or Safari, not in the mail app’s own browser.',
   badLink: 'The link has expired or was already used. Ask for a new one.',
   newPoint: 'New point',
+  editPoint: 'Edit the point',
+  edit: 'Edit',
+  saved: 'Saved.',
+  cropsHint: 'The crops decide the warnings: potatoes and tomatoes bring potato blight, a vineyard brings downy mildew.',
   name: 'Name',
   namePlaceholder: 'e.g. The vineyard by the river',
   note: 'Note (optional)',
@@ -206,6 +215,7 @@ const en: Texts = {
     'bad-name': 'Give the point a name.',
     'too-many-requests': 'You have too many requests waiting.',
     'not-signed-in': 'Sign in first.',
+    'not-yours': 'You can only change points you asked for.',
     default: 'Something went wrong. Try again.'
   }
 }

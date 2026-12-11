@@ -19,6 +19,7 @@ export interface PointSummary {
 
 export interface PointDetail {
   point: PointSummary
+  canEdit: 'all' | 'own' | null
   kinds: KindId[]
   subscribed: KindId[] | null
   weather: null | { updatedAt: string; days: Day[]; steps: Step[]; alerts: Alert[]; today: string }

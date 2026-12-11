@@ -164,6 +164,47 @@ describe('points', () => {
     expect(map.json().points[0].risk.blight).toBeGreaterThanOrEqual(1)
   })
 
+  it('whoever asked for a point changes its crops, and the warnings follow', async () => {
+    const ana = await signIn('ana@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: ana }, payload: { name: 'Нива', lat: 42.2, lon: 24.7, crops: ['vegetables'] } })
+    const id = made.json().point.id
+    const boss = await signIn('boss@example.org')
+    await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: boss }, payload: { status: 'approved' } })
+    await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { kinds: ['rain', 'frost'] } })
+    const before = await context.app.inject({ method: 'GET', url: `/api/points/${id}`, headers: { cookie: ana } })
+    expect(before.json().canEdit).toBe('own')
+    expect(before.json().weather.alerts.some((a: { kind: string }) => a.kind === 'blight')).toBe(false)
+
+    const changed = await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: ana }, payload: { crops: ['vegetables', 'tomato'], name: 'Нива с домати' } })
+    expect(changed.statusCode).toBe(200)
+    const after = await context.app.inject({ method: 'GET', url: `/api/points/${id}`, headers: { cookie: ana } })
+    expect(after.json().point.name).toBe('Нива с домати')
+    expect(after.json().kinds).toContain('blight')
+    expect(after.json().weather.alerts.some((a: { kind: string }) => a.kind === 'blight')).toBe(true)
+
+    // but not approve, nor move an approved point, nor touch someone else's
+    for (const payload of [{ status: 'rejected' }, { lat: 43, lon: 25 }]) {
+      const refused = await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: ana }, payload })
+      expect(refused.statusCode).toBe(403)
+    }
+    const ivo = await signIn('ivo@example.org')
+    const other = await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: ivo }, payload: { crops: [] } })
+    expect(other.statusCode).toBe(403)
+    const seen = await context.app.inject({ method: 'GET', url: `/api/points/${id}`, headers: { cookie: ivo } })
+    expect(seen.json().canEdit).toBeNull()
+  })
+
+  it('drops subscribed kinds the new crops no longer have', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Лозе', lat: 42.2, lon: 24.7, crops: ['grape'] } })
+    const id = made.json().point.id
+    const ana = await signIn('ana@example.org')
+    await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { kinds: ['downy', 'rain'] } })
+    await context.app.inject({ method: 'PATCH', url: `/api/points/${id}`, headers: { cookie: boss }, payload: { crops: ['orchard'] } })
+    const list = await context.app.inject({ method: 'GET', url: '/api/subscriptions', headers: { cookie: ana } })
+    expect(list.json().subscriptions[0].kinds).toEqual(['rain'])
+  })
+
   it('checks what is asked for', async () => {
     const ana = await signIn('ana@example.org')
     for (const payload of [

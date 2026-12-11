@@ -14,7 +14,8 @@ export interface Weather {
   alerts: Alert[]
 }
 
-const parsed = new Map<number, { fetchedAt: number; weather: Weather }>()
+// keyed by download and crops: new crops change which warnings apply
+const parsed = new Map<number, { fetchedAt: number; crops: string; weather: Weather }>()
 
 export function crops(point: PointRow): string[] {
   try {
@@ -28,12 +29,12 @@ export function weatherOf(db: Db, point: PointRow, today = localDate(Date.now())
   const row = db.prepare('SELECT * FROM forecasts WHERE point_id = ?').get(point.id) as ForecastRow | undefined
   if (!row) return null
   const cached = parsed.get(point.id)
-  let weather = cached?.fetchedAt === row.fetched_at ? cached.weather : null
+  let weather = cached?.fetchedAt === row.fetched_at && cached.crops === point.crops ? cached.weather : null
   if (!weather) {
     const forecast = parseMetNo(JSON.parse(row.body))
     const days = summarize(forecast)
     weather = { updatedAt: forecast.updatedAt, fetchedAt: row.fetched_at, days, steps: forecast.steps, alerts: evaluate(days, crops(point)) }
-    parsed.set(point.id, { fetchedAt: row.fetched_at, weather })
+    parsed.set(point.id, { fetchedAt: row.fetched_at, crops: point.crops, weather })
   }
   // a forecast a day old still has a past; show from today on
   return {

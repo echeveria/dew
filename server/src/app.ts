@@ -73,13 +73,6 @@ export async function buildApp(options: Options): Promise<Context> {
     return user
   }
 
-  function requireAdmin(request: FastifyRequest, reply: FastifyReply): UserRow | null {
-    const user = currentUser(request)
-    if (!user) fail(reply, 401, 'not-signed-in')
-    else if (!isAdmin(user)) { fail(reply, 403, 'not-admin'); return null }
-    return user
-  }
-
   function baseUrl(request: FastifyRequest): string {
     return options.publicUrl ?? `${request.protocol}://${request.headers.host}`
   }
@@ -278,6 +271,8 @@ export async function buildApp(options: Options): Promise<Context> {
     const subscription = user ? (sql.subscription.get(user.id, point.id) as unknown as SubscriptionRow | undefined) : undefined
     return {
       point: pointOut(point, false),
+      // what this person may change: everything (admin), or name, crops and note (who asked for it)
+      canEdit: isAdmin(user) ? 'all' : mine ? 'own' : null,
       kinds: kindsFor(crops(point)),
       subscribed: subscription ? JSON.parse(subscription.kinds) : null,
       weather: weather && {
@@ -307,19 +302,37 @@ export async function buildApp(options: Options): Promise<Context> {
     return reply.code(201).send({ point: pointOut(point, false) })
   })
 
+  // The admin changes anything. Whoever asked for a point changes its name,
+  // crops and note, and may move it while it still awaits approval; moving
+  // an approved point, or approving, stays with the admin.
   app.patch<{ Params: { id: string } }>('/api/points/:id', (request, reply) => {
-    if (!requireAdmin(request, reply)) return reply
+    const user = requireUser(request, reply)
+    if (!user) return reply
     const point = sql.point.get(Number(request.params.id)) as unknown as PointRow | undefined
     if (!point) return fail(reply, 404, 'no-such-point')
+    const admin = isAdmin(user)
+    if (!admin && point.requested_by !== user.id) return fail(reply, 403, 'not-yours')
     const input = pointInput(request.body, true)
     if (typeof input === 'string') return fail(reply, 400, input)
     const status = field(request.body, 'status')
     if (status !== undefined && !['pending', 'approved', 'rejected'].includes(status as string)) return fail(reply, 400, 'bad-status')
+    const moves = input.lat !== undefined && (input.lat !== point.lat || input.lon !== point.lon)
+    if (!admin && (status !== undefined || (moves && point.status === 'approved'))) return fail(reply, 403, 'not-admin')
     const next = { ...point, ...input, ...(status ? { status: status as PointRow['status'] } : {}) }
     db.prepare('UPDATE points SET name = ?, lat = ?, lon = ?, crops = ?, note = ?, status = ? WHERE id = ?')
       .run(next.name, next.lat, next.lon, next.crops, next.note, next.status, point.id)
     // a moved point needs a new forecast
     if (next.lat !== point.lat || next.lon !== point.lon) db.prepare('DELETE FROM forecasts WHERE point_id = ?').run(point.id)
+    // subscriptions keep only the kinds the new crops still have
+    if (next.crops !== point.crops) {
+      const allowed = new Set(kindsFor(crops(next)))
+      const subs = db.prepare('SELECT * FROM subscriptions WHERE point_id = ?').all(point.id) as unknown as SubscriptionRow[]
+      for (const sub of subs) {
+        const kept = (JSON.parse(sub.kinds) as string[]).filter(kind => allowed.has(kind as never))
+        if (kept.length) db.prepare('UPDATE subscriptions SET kinds = ? WHERE user_id = ? AND point_id = ?').run(JSON.stringify(kept), sub.user_id, point.id)
+        else db.prepare('DELETE FROM subscriptions WHERE user_id = ? AND point_id = ?').run(sub.user_id, point.id)
+      }
+    }
     return { point: pointOut(next, false) }
   })
 

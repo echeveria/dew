@@ -8,8 +8,9 @@ import { errorText, useT } from './texts.ts'
 import { Button, Credits, Section, Sheet, SheetHeader, Toggle } from './ui.tsx'
 import { CROP_ICON, deg, hour, icon, KIND_ICON } from './weather.ts'
 
-export function PointSheet({ id, user, onClose, onSignIn, onChanged, toast }: {
+export function PointSheet({ id, user, onClose, onSignIn, onChanged, onEdit, toast }: {
   id: number
+  onEdit(): void
   user: User | null
   onClose(): void
   onSignIn(): void
@@ -36,7 +37,13 @@ export function PointSheet({ id, user, onClose, onSignIn, onChanged, toast }: {
 
   return (
     <Sheet onClose={onClose} label={point?.name ?? t.loading}>
-      <SheetHeader title={point?.name ?? (error ? '—' : t.loading)} subtitle={cropLine} onClose={onClose} closeLabel={t.close} />
+      <SheetHeader title={point?.name ?? (error ? '—' : t.loading)} subtitle={cropLine} onClose={onClose} closeLabel={t.close}
+        actions={detail?.canEdit ? (
+          <button onClick={onEdit} aria-label={t.edit} title={t.edit}
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300">
+            <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>
+          </button>
+        ) : undefined} />
       {error && <p className="text-red-600">{error}</p>}
       {!detail && !error && <Skeleton />}
       {detail && point && point.status !== 'approved' && (
