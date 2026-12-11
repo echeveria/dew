@@ -1,6 +1,7 @@
 # For Dokploy: create a "Docker Compose" service from this repository, then
 # in its Domains tab point your domain at service "rosa", port 3002, with HTTPS.
-# Set the variables below in its Environment tab.
+# Set the variables below in its Environment tab, then deploy (again after
+# any change to the domains: Dokploy writes Traefik's routes at deploy time).
 services:
   rosa:
     build: .
@@ -15,6 +16,13 @@ services:
       ROSA_MAIL_FROM: ${ROSA_MAIL_FROM:?the sender, on a domain verified in Resend, e.g. Dew <noreply@example.org>}
     volumes:
       - rosa-data:/data
+    networks:
+      - dokploy-network
+
+networks:
+  # Dokploy's Traefik reaches the app through this network
+  dokploy-network:
+    external: true
 
 volumes:
   # the database, with the push keys: keep it across deploys and back it up
