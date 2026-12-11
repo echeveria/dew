@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AboutSheet } from './AboutSheet.tsx'
 import { AccountSheet } from './AccountSheet.tsx'
 import { AddPointSheet, Crosshair, EditPointSheet } from './AddPoint.tsx'
 import { AdminSheet } from './AdminSheet.tsx'
@@ -13,10 +14,11 @@ import { Toast } from './ui.tsx'
 // sign-in link and the back button all land on the right sheet:
 //   #/p/12   a point     #/account   the account     #/admin   the admin list
 //   #/add    picking a place for a new point          #/login/<token>
+//   #/about  what Rosa is and how to use it
 type Route =
   | { name: 'map' } | { name: 'point'; id: number } | { name: 'account' } | { name: 'admin' }
   | { name: 'pick' } | { name: 'add'; lat: number; lon: number } | { name: 'login'; token: string }
-  | { name: 'edit'; id: number }
+  | { name: 'edit'; id: number } | { name: 'about' }
 
 function readRoute(): Route {
   const parts = location.hash.replace(/^#\/?/, '').split('/')
@@ -25,6 +27,7 @@ function readRoute(): Route {
   if (parts[0] === 'login' && parts[1]) return { name: 'login', token: parts[1] }
   if (parts[0] === 'account') return { name: 'account' }
   if (parts[0] === 'admin') return { name: 'admin' }
+  if (parts[0] === 'about') return { name: 'about' }
   if (parts[0] === 'add' && parts[1] && parts[2]) return { name: 'add', lat: Number(parts[1]), lon: Number(parts[2]) }
   if (parts[0] === 'add') return { name: 'pick' }
   return { name: 'map' }
@@ -34,6 +37,8 @@ function go(hash: string, replace = false) {
   if (replace) history.replaceState(null, '', hash); else history.pushState(null, '', hash)
   dispatchEvent(new HashChangeEvent('hashchange'))
 }
+
+const SEEN_ABOUT = 'rosa-seen-about'
 
 interface InstallEvent extends Event { prompt(): Promise<void> }
 
@@ -119,6 +124,13 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, user])
 
+  // the first visit opens the explanation; after that it is behind the name
+  useEffect(() => {
+    if (localStorage.getItem(SEEN_ABOUT)) return
+    localStorage.setItem(SEEN_ABOUT, '1')
+    if (readRoute().name === 'map') go('#/about', true)
+  }, [])
+
   const close = useCallback(() => go('#/'), [])
   const selected = route.name === 'point' || route.name === 'edit' ? route.id : null
   const sheetOpen = route.name !== 'map' && route.name !== 'pick' && route.name !== 'login'
@@ -130,10 +142,12 @@ export function App() {
 
       {/* the bar on top: name and account */}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
-        <div className="pointer-events-auto flex h-12 items-center gap-2 rounded-2xl bg-white/90 pr-4 pl-2.5 shadow-lg shadow-slate-900/10 backdrop-blur dark:bg-slate-900/90">
+        <button onClick={() => go('#/about')} aria-label={t.about.help} title={t.about.help}
+          className="pointer-events-auto flex h-12 items-center gap-2 rounded-2xl bg-white/90 pr-3 pl-2.5 shadow-lg shadow-slate-900/10 backdrop-blur transition active:scale-[0.98] dark:bg-slate-900/90">
           <img src="/icon.svg" alt="" className="size-8" />
           <span className="text-lg font-semibold tracking-tight text-slate-900 dark:text-white">{t.appName}</span>
-        </div>
+          <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-teal-50 text-[13px] font-bold text-teal-700 dark:bg-teal-900/60 dark:text-teal-200">?</span>
+        </button>
         <div className="flex-1" />
         <button onClick={() => go('#/account')} aria-label={user ? t.account : t.signIn}
           className={`pointer-events-auto flex h-12 items-center gap-2 rounded-2xl bg-white/90 px-3 shadow-lg shadow-slate-900/10 backdrop-blur transition-[margin] dark:bg-slate-900/90 ${sheetOpen ? 'md:mr-[432px]' : ''}`}>
@@ -174,6 +188,7 @@ export function App() {
           onOpenPoint={id => go(`#/p/${id}`)} onAdmin={() => go('#/admin')}
           installPrompt={install ? () => { void install.prompt(); setInstall(null) } : null} />
       )}
+      {route.name === 'about' && <AboutSheet onClose={close} />}
       {route.name === 'admin' && user?.admin && (
         <AdminSheet points={points} onClose={close} onChanged={loadPoints} onOpenPoint={id => go(`#/p/${id}`)} toast={setToast} />
       )}

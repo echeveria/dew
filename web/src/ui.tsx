@@ -7,8 +7,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
  * pulled up to full height or swiped down to close; from a tablet on it is
  * a column on the right.
  */
-export function Sheet({ children, onClose, label }: { children: ReactNode; onClose(): void; label: string }) {
-  const [tall, setTall] = useState(false)
+export function Sheet({ children, onClose, label, startTall = false }: { children: ReactNode; onClose(): void; label: string; startTall?: boolean }) {
+  const [tall, setTall] = useState(startTall)
   const start = useRef<number | null>(null)
   const [drag, setDrag] = useState(0)
 
