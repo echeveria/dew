@@ -17,6 +17,7 @@ import { round } from './weather.ts'
 //   ROSA_SMTP, ROSA_MAIL_FROM  where sign-in mail goes out; without them it is logged
 //   ROSA_SECURE_COOKIES=0|1 cookie over HTTPS only (on in production)
 //   ROSA_DEV=1              sign-in links come back in the answer, for local work
+//   ROSA_TRUST_PROXY=1      behind a reverse proxy such as Traefik
 const env = process.env
 const production = env.NODE_ENV === 'production'
 const port = Number(env.PORT) || 3002
@@ -41,6 +42,7 @@ const { app, db } = await buildApp({
   source: metNo(`rosa/0.1 ${contact}`.trim()),
   secureCookies: env.ROSA_SECURE_COOKIES ? env.ROSA_SECURE_COOKIES === '1' : production,
   dev: env.ROSA_DEV === '1',
+  trustProxy: env.ROSA_TRUST_PROXY === '1',
   logger: true
 })
 

@@ -1,0 +1,21 @@
+# For Dokploy: create a "Docker Compose" service from this repository, then
+# in its Domains tab point your domain at service "rosa", port 3002, with HTTPS.
+# Set the variables below in its Environment tab.
+services:
+  rosa:
+    build: .
+    restart: unless-stopped
+    expose:
+      - "3002"
+    environment:
+      ROSA_PUBLIC_URL: ${ROSA_PUBLIC_URL:?the public https address, e.g. https://rosa.example.org}
+      ROSA_CONTACT: ${ROSA_CONTACT:?an email or URL, required by MET Norway and Web Push}
+      ROSA_ADMINS: ${ROSA_ADMINS:?the emails that approve points, comma separated}
+      ROSA_SMTP: ${ROSA_SMTP:-}
+      ROSA_MAIL_FROM: ${ROSA_MAIL_FROM:-}
+    volumes:
+      - rosa-data:/data
+
+volumes:
+  # the database, with the push keys: keep it across deploys and back it up
+  rosa-data:

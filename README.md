@@ -55,3 +55,14 @@ In production, run `npm run build`, then `npm start`. A single process serves th
 | `ROSA_PUBLIC_URL` | The public address, used for links in mail and notifications. |
 | `ROSA_SMTP`, `ROSA_MAIL_FROM` | Outgoing mail, for example `smtp://user:pass@host:587`. Without them, mail is only logged. |
 | `ROSA_DB`, `PORT`, `HOST` | The database file, and where the server listens. |
+
+### Dokploy
+
+1. Create a **Docker Compose** service from this repository. It builds the `Dockerfile` through `docker-compose.yml`.
+2. In **Environment**, set `ROSA_PUBLIC_URL`, `ROSA_CONTACT`, `ROSA_ADMINS`, and for mail `ROSA_SMTP` and `ROSA_MAIL_FROM` (see `.env.example`).
+3. In **Domains**, point your domain at service `rosa`, port `3002`, with HTTPS on. Push notifications need HTTPS.
+4. Deploy. The database, including the push keys, lives in the `rosa-data` volume. Back it up: new keys would cut off every phone that is already subscribed.
+
+## License
+
+AGPL-3.0-or-later. Anyone who runs a changed copy for others must publish their changes.

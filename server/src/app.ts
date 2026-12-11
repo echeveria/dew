@@ -23,6 +23,8 @@ export interface Options {
   /** On a developer's machine: the sign-in link comes back in the answer too. */
   dev?: boolean
   logger?: boolean
+  /** Behind a reverse proxy (Traefik in Dokploy): take the protocol and address from its headers. */
+  trustProxy?: boolean
 }
 
 const SESSION = 'rosa_session'
@@ -35,7 +37,7 @@ export interface Context { app: FastifyInstance; db: Db }
 
 export async function buildApp(options: Options): Promise<Context> {
   const db = openDb(options.dbPath)
-  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 64 * 1024 })
+  const app = Fastify({ logger: options.logger ?? false, bodyLimit: 64 * 1024, trustProxy: options.trustProxy ?? false })
   await app.register(cookie)
   app.addHook('onClose', () => db.close())
   const admins = new Set(options.admins.map(email => email.toLowerCase()))

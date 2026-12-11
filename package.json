@@ -3,7 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "workspaces": ["core", "server", "web"],
+  "workspaces": [
+    "core",
+    "server",
+    "web"
+  ],
   "scripts": {
     "dev": "npm run dev -w server & npm run dev -w web & wait",
     "build": "npm run build -w web",
@@ -14,5 +18,7 @@
   "devDependencies": {
     "typescript": "~5.9.0",
     "vitest": "^5.1.0"
-  }
+  },
+  "license": "AGPL-3.0-or-later",
+  "repository": "github:echeveria/dew"
 }
