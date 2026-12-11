@@ -6,6 +6,37 @@ Forecasts of potato late blight, grape downy mildew, rain, storms, frost and hea
 
 <img src="docs/screenshot-phone.png" width="300" alt="Dew on a phone"> <img src="docs/screenshot-desktop.png" width="520" alt="Dew on a desktop">
 
+**Dew is not a weather forecast.** It is a guide for farmers and gardeners: it watches the weather at the points on the map and tells you when it may harm the crops. Above all it warns of **potato late blight** and **grape downy mildew**, the two diseases of warm, wet spells, and also of heavy rain, storms, frost and heat, up to three days ahead.
+
+A warning means conditions favour the disease, not that it will surely come. Use it to plan a look at the field or a spray, alongside your own eyes and local advice.
+
+The app explains all of this itself: tap **Rosa ?** at the top left. It also opens by itself on the first visit.
+
+## How to use it
+
+1. **Look around the map.** Drag it, and zoom with two fingers or the wheel. Tap a point to see its warnings explained in words, the next hours and nine days ahead.
+2. **Sign in with your email.** The **Sign in** button at the top right. You get a mail with a code, no password.
+3. **Request your own point.** Tap **＋ Request a point**, move the map so the crosshair is on the field or vineyard, give it a name and pick the crops.
+   - Potatoes and tomatoes bring potato blight warnings.
+   - A vineyard brings downy mildew warnings.
+   - Rain, storm, frost and heat apply to every point.
+4. **Wait for approval.** The admin looks at the request. Once approved, Dew starts watching the weather there.
+5. **Subscribe to notifications.** Open the point, turn on notifications and pick what about. Each new warning brings one notification.
+6. **Put it on your phone.** From **Account** or the browser menu, add Dew as an app. On iPhone notifications work only that way: Share → *Add to Home Screen*.
+
+### What is on the map
+
+Each pin shows the weather and temperature right now. Its ring takes the colour of the most serious warning for the next three days:
+
+| Pin | Meaning |
+|---|---|
+| 🟢 Green ring | No warnings in the next three days. |
+| 🟠 Amber ring | Watch: something worth keeping an eye on. |
+| 🔴 Red ring, pulsing | Warning: the conditions are there. |
+| ⏳ Grey dashed ring | A requested point awaiting approval. |
+
+Point names show once you zoom in. The button at the bottom right shows where you are.
+
 ## What it does
 
 - **A map with pins.** Each pin shows the weather right now. Its ring has the colour of the most serious warning for the next three days.
