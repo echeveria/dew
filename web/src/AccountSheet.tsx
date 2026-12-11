@@ -5,7 +5,7 @@ import { api, ApiError, type PointSummary, type User } from './api.ts'
 import { PushNotice } from './PointSheet.tsx'
 import { enablePush, syncPush, usePushState } from './push.ts'
 import { errorText, setLang, useT } from './texts.ts'
-import { Button, Section, Sheet, SheetHeader } from './ui.tsx'
+import { Button, Credits, Section, Sheet, SheetHeader } from './ui.tsx'
 import { KIND_ICON } from './weather.ts'
 
 /** Signing in by email, or, once in: language, notifications, subscriptions and requests. */
@@ -32,6 +32,7 @@ export function AccountSheet({ user, points, onUser, onClose, onOpenPoint, onAdm
       {installPrompt && (
         <div className="mt-6"><Button kind="soft" className="w-full" onClick={installPrompt}>📲 {t.install}</Button></div>
       )}
+      <Credits forecastBy={t.forecastBy} sourceCode={t.sourceCode} />
     </Sheet>
   )
 }

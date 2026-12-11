@@ -5,7 +5,7 @@ import { dayName } from '../../core/src/i18n.ts'
 import { api, ApiError, type PointDetail, type User } from './api.ts'
 import { enablePush, usePushState } from './push.ts'
 import { errorText, useT } from './texts.ts'
-import { Button, Section, Sheet, SheetHeader, Toggle } from './ui.tsx'
+import { Button, Credits, Section, Sheet, SheetHeader, Toggle } from './ui.tsx'
 import { CROP_ICON, deg, hour, icon, KIND_ICON } from './weather.ts'
 
 export function PointSheet({ id, user, onClose, onSignIn, onChanged, toast }: {
@@ -48,10 +48,9 @@ export function PointSheet({ id, user, onClose, onSignIn, onChanged, toast }: {
         <Subscribe detail={detail} user={user} onSignIn={onSignIn} toast={toast}
           onSaved={subscribed => setDetail({ ...detail, subscribed })} />
       )}
-      {detail?.weather && (
-        <p className="mt-8 text-center text-xs text-slate-400">
-          {t.forecastBy} · {t.updated} {hour(detail.weather.updatedAt, t.lang)}
-        </p>
+      {detail && (
+        <Credits forecastBy={detail.weather ? t.forecastBy : undefined} sourceCode={t.sourceCode}
+          updated={detail.weather ? `${t.updated} ${hour(detail.weather.updatedAt, t.lang)}` : undefined} />
       )}
     </Sheet>
   )
