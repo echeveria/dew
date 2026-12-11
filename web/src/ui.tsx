@@ -41,7 +41,8 @@ export function Sheet({ children, onClose, label }: { children: ReactNode; onClo
       >
         <span className="h-1.5 w-11 rounded-full bg-slate-300 dark:bg-slate-600" />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:pt-4">
+      {/* no top padding here: a sticky header stops below it and lets the content show above */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
         {children}
       </div>
     </section>
@@ -52,7 +53,7 @@ export function SheetHeader({ title, subtitle, onClose, closeLabel, actions }: {
   title: ReactNode; subtitle?: ReactNode; onClose(): void; closeLabel: string; actions?: ReactNode
 }) {
   return (
-    <header className="sticky top-0 z-10 -mx-5 mb-3 flex items-start gap-3 bg-white/95 px-5 pt-1 pb-3 backdrop-blur dark:bg-slate-900/95">
+    <header className="sticky top-0 z-10 -mx-5 mb-3 flex items-start gap-3 rounded-t-3xl bg-white px-5 pt-1 pb-3 dark:bg-slate-900 md:pt-5">
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-xl font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>
         {subtitle && <div className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{subtitle}</div>}
