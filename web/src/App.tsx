@@ -54,6 +54,9 @@ export function App() {
   }, [])
 
   useEffect(() => {
+    // opened by a sign-in link: the confirmation below says who is in, and
+    // an earlier "nobody" from here must not overwrite it
+    if (readRoute().name === 'login') return
     api.me().then(answer => {
       setUser(answer.user)
       if (answer.user) setLang(answer.user.lang)
@@ -79,11 +82,17 @@ export function App() {
     if (route.name !== 'login' || confirmed.current === route.token) return
     confirmed.current = route.token
     setToast(t.signingIn)
-    api.confirm(route.token, t.lang).then(answer => {
-      setUser(answer.user)
-      setToast(t.signedIn)
-      void syncPush()
-    }).catch(problem => setToast(problem instanceof ApiError && problem.code === 'bad-link' ? t.badLink : errorText('default')))
+    api.confirm(route.token, t.lang).then(async answer => {
+      // ask again, so a browser that refused the session cookie is noticed now
+      const check = await api.me()
+      setUser(check.user)
+      setToast(check.user ? t.signedIn : t.noCookie)
+      if (check.user) void syncPush()
+      else console.warn('signed in as', answer.user.email, 'but the session cookie was not kept')
+    }).catch(problem => {
+      setToast(problem instanceof ApiError && problem.code === 'bad-link' ? t.badLink : errorText('default'))
+      void api.me().then(answer => setUser(answer.user)).catch(() => setUser(null))
+    })
       .finally(() => go('#/', true))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route])

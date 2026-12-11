@@ -70,6 +70,7 @@ const bg = {
   install: 'Инсталирай приложението',
   signingIn: 'Влизане…',
   signedIn: 'Влезе успешно.',
+  noCookie: 'Входът мина, но браузърът не запази сесията. Отвори връзката в Chrome или Safari, не във вградения браузър на пощата.',
   badLink: 'Връзката е изтекла или вече е използвана. Поискай нова.',
   // request form
   newPoint: 'Нова точка',
@@ -166,6 +167,7 @@ const en: Texts = {
   install: 'Install the app',
   signingIn: 'Signing in…',
   signedIn: 'Signed in.',
+  noCookie: 'Signed in, but the browser did not keep the session. Open the link in Chrome or Safari, not in the mail app’s own browser.',
   badLink: 'The link has expired or was already used. Ask for a new one.',
   newPoint: 'New point',
   name: 'Name',
