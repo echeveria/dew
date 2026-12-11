@@ -94,6 +94,7 @@ const bg = {
   errors: {
     'bad-email': 'Това не прилича на имейл.',
     'wait-a-minute': 'Току-що пратихме връзка. Изчакай минута.',
+    'mail-failed': 'Писмото не можа да тръгне. Опитай пак след малко.',
     'bad-name': 'Дай име на точката.',
     'too-many-requests': 'Имаш твърде много чакащи заявки.',
     'not-signed-in': 'Първо влез.',
@@ -187,6 +188,7 @@ const en: Texts = {
   errors: {
     'bad-email': 'That does not look like an email.',
     'wait-a-minute': 'We just sent a link. Wait a minute.',
+    'mail-failed': 'The mail could not be sent. Try again in a moment.',
     'bad-name': 'Give the point a name.',
     'too-many-requests': 'You have too many requests waiting.',
     'not-signed-in': 'Sign in first.',

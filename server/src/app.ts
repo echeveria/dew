@@ -114,7 +114,13 @@ export async function buildApp(options: Options): Promise<Context> {
     const text = lang === 'bg'
       ? `Здравей,\n\nза да влезеш в Роса, отвори тази връзка (важи ${LINK_MINUTES} минути):\n\n${link}\n\nАко не си я искал(а), просто не обръщай внимание на писмото.`
       : `Hello,\n\nto sign in to Rosa, open this link (it works for ${LINK_MINUTES} minutes):\n\n${link}\n\nIf you did not ask for it, ignore this message.`
-    await options.mailer.send(email, lang === 'bg' ? 'Вход в Роса' : 'Sign in to Rosa', text)
+    try {
+      await options.mailer.send(email, lang === 'bg' ? 'Вход в Роса' : 'Sign in to Rosa', text)
+    } catch (error) {
+      request.log.error(error)
+      lastMail.delete(email)
+      return fail(reply, 502, 'mail-failed')
+    }
     return { sent: true, ...(options.dev ? { devLink: link } : {}) }
   })
 

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildApp, type Context } from '../src/app.ts'
+import { resendMailer } from '../src/mail.ts'
 import type { PushRow } from '../src/db.ts'
 import type { ForecastSource } from '../src/metno.ts'
 import type { Message } from '../src/push.ts'
@@ -193,5 +194,28 @@ describe('warnings', () => {
     expect(off.json().subscribed).toBeNull()
     const list = await context.app.inject({ method: 'GET', url: '/api/subscriptions', headers: { cookie: boss } })
     expect(list.json().subscriptions).toEqual([])
+  })
+})
+
+describe('mail through Resend', () => {
+  it('sends the message to the API with the key', async () => {
+    const calls: { url: string; init: RequestInit }[] = []
+    const fake = (async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response('{"id":"1"}') }) as unknown as typeof fetch
+    await resendMailer('re_test', 'Dew <noreply@example.org>', fake).send('ana@example.org', 'Sign in', 'hello')
+    expect(calls[0].url).toBe('https://api.resend.com/emails')
+    expect((calls[0].init.headers as Record<string, string>).Authorization).toBe('Bearer re_test')
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ from: 'Dew <noreply@example.org>', to: ['ana@example.org'], subject: 'Sign in', text: 'hello' })
+  })
+
+  it('reports a refused mail instead of claiming it was sent', async () => {
+    await context.app.close()
+    const failing = (async () => new Response('{"message":"domain not verified"}', { status: 403 })) as unknown as typeof fetch
+    context = await buildApp({
+      dbPath: ':memory:', admins: [], mailer: resendMailer('re_test', 'x@example.org', failing),
+      pusher: { publicKey: '', send: async () => 'sent' }, source, secureCookies: false
+    })
+    const response = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
+    expect(response.statusCode).toBe(502)
+    expect(response.json().error).toBe('mail-failed')
   })
 })
