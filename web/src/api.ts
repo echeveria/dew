@@ -27,7 +27,8 @@ export interface PointDetail {
 export class ApiError extends Error {
   code: string
   status: number
-  constructor(code: string, status: number) { super(code); this.code = code; this.status = status }
+  detail: string
+  constructor(code: string, status: number, detail = '') { super(code); this.code = code; this.status = status; this.detail = detail }
 }
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -43,7 +44,7 @@ async function call<T>(method: string, url: string, body?: unknown): Promise<T> 
     throw new ApiError('offline', 0)
   }
   const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new ApiError(data.error ?? 'default', response.status)
+  if (!response.ok) throw new ApiError(data.error ?? 'default', response.status, typeof data.detail === 'string' ? data.detail : '')
   return data as T
 }
 

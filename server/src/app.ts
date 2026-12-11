@@ -119,7 +119,8 @@ export async function buildApp(options: Options): Promise<Context> {
     } catch (error) {
       request.log.error(error)
       lastMail.delete(email)
-      return fail(reply, 502, 'mail-failed')
+      // the mail service's own words (never the key), so whoever set it up sees what to fix
+      return reply.code(502).send({ error: 'mail-failed', detail: (error as Error).message.slice(0, 300) })
     }
     return { sent: true, ...(options.dev ? { devLink: link } : {}) }
   })

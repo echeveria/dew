@@ -42,6 +42,7 @@ function SignIn({ toast }: { toast(text: string): void }) {
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)
   const [devLink, setDevLink] = useState('')
+  const [problem, setProblem] = useState('')
 
   async function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -50,8 +51,10 @@ function SignIn({ toast }: { toast(text: string): void }) {
       const answer = await api.login(email, t.lang)
       setSent(true)
       setDevLink(answer.devLink ?? '')
+      setProblem('')
     } catch (problem) {
       toast(errorText(problem instanceof ApiError ? problem.code : 'default'))
+      setProblem(problem instanceof ApiError ? problem.detail : '')
     } finally {
       setBusy(false)
     }
@@ -82,6 +85,7 @@ function SignIn({ toast }: { toast(text: string): void }) {
           className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base outline-none focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
       </label>
       <p className="text-sm text-slate-500">{t.emailHint}</p>
+      {problem && <p className="rounded-2xl bg-red-50 p-3 font-mono text-xs break-words text-red-800 dark:bg-red-950/50 dark:text-red-200">{problem}</p>}
       <Button type="submit" disabled={busy || !email} className="w-full">{t.sendLink}</Button>
     </form>
   )

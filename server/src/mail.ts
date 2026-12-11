@@ -24,7 +24,12 @@ export function resendMailer(apiKey: string, from: string, fetcher: typeof fetch
         body: JSON.stringify({ from, to: [to], subject, text }),
         signal: AbortSignal.timeout(15_000)
       })
-      if (!response.ok) throw new Error(`Resend answered ${response.status}: ${(await response.text()).slice(0, 300)}`)
+      if (!response.ok) {
+        const body = await response.text()
+        let message = body
+        try { message = JSON.parse(body).message ?? body } catch {}
+        throw new Error(`Resend ${response.status}: ${message}`.slice(0, 300))
+      }
     }
   }
 }

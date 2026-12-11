@@ -216,6 +216,6 @@ describe('mail through Resend', () => {
     })
     const response = await context.app.inject({ method: 'POST', url: '/api/login', payload: { email: 'ana@example.org' } })
     expect(response.statusCode).toBe(502)
-    expect(response.json().error).toBe('mail-failed')
+    expect(response.json()).toEqual({ error: 'mail-failed', detail: 'Resend 403: domain not verified' })
   })
 })
