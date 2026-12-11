@@ -124,12 +124,13 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, user])
 
-  // the first visit opens the explanation; after that it is behind the name
+  // a first visit by someone not signed in opens the explanation; anyone
+  // signed in already knows the app, and finds it behind the name
   useEffect(() => {
-    if (localStorage.getItem(SEEN_ABOUT)) return
+    if (user === undefined || localStorage.getItem(SEEN_ABOUT)) return
     localStorage.setItem(SEEN_ABOUT, '1')
-    if (readRoute().name === 'map') go('#/about', true)
-  }, [])
+    if (!user && readRoute().name === 'map') go('#/about', true)
+  }, [user])
 
   const close = useCallback(() => go('#/'), [])
   const selected = route.name === 'point' || route.name === 'edit' ? route.id : null
