@@ -1,32 +1,37 @@
-# Роса · Rosa
+# Dew (Rosa)
 
-Прогноза за мана по картофите и лозята, дъжд, буря, слана и жега за избрани точки на картата, с известия на телефона.
-Forecasts of potato blight, grape downy mildew, rain, storms, frost and heat for chosen points on a map, with notifications on the phone.
+Forecasts of potato late blight, grape downy mildew, rain, storms, frost and heat for chosen points on a map, with notifications on the phone. Made for Bulgaria. The app speaks Bulgarian and English, and is called Роса (Rosa, "dew") in Bulgarian.
 
-<img src="docs/screenshot-phone.png" width="300" alt="Rosa on a phone"> <img src="docs/screenshot-desktop.png" width="520" alt="Rosa on a desktop">
+<img src="docs/screenshot-phone.png" width="300" alt="Dew on a phone"> <img src="docs/screenshot-desktop.png" width="520" alt="Dew on a desktop">
 
-## Какво прави
+## What it does
 
-- **Карта с пинове.** Всеки пин показва времето сега, а цветът на рамката е най-сериозното предупреждение за следващите три дни.
-- **Прогноза само за одобрени точки.** Влязъл потребител заявява точка, като посочи място и култури. Администраторът я одобрява.
-- **Подробности при докосване.** Предупрежденията, обяснени с думи, часовете напред (температура, дъжд, влажност ≥90 %) и девет дни напред.
-- **Известия.** Абонираш се за точка и избираш за какво (мана, дъжд, буря…). Известията са Web Push, а на iPhone работят, след като Роса е добавена на началния екран.
-- **Вход само с имейл.** Без парола: получаваш връзка, която важи 30 минути.
-- **Двуезично.** Български и английски, включително известията.
-- **Инсталира се като приложение (PWA)** и се отваря и без връзка.
+- **A map with pins.** Each pin shows the weather right now. Its ring has the colour of the most serious warning for the next three days.
+- **Forecasts only for approved points.** A signed-in person requests a point by picking a place and its crops, and the admin approves it.
+- **Details on tap.**
+  - The warnings, explained in words.
+  - The next hours: temperature, rain, and humidity of 90 % or more.
+  - Nine days ahead.
+- **Notifications.**
+  - Subscribe to a point and choose what about: blight, rain, storm and so on.
+  - They arrive by Web Push.
+  - On iPhone they work once the app is added to the home screen.
+- **Sign-in by email only.** No password: you get a link that works for 30 minutes.
+- **Bilingual.** Bulgarian and English, notifications included.
+- **Installable as an app (PWA).** It also opens without a connection.
 
-### Модели
+### Models
 
-| Вид | Правило |
+| Kind | Rule |
 |---|---|
-| Мана по картофите | Критерии на Хътън: минимум ≥10 °C и ≥6 ч. влажност ≥90 %. Вторият пореден такъв ден е „опасност“. |
-| Мана по лозата | Правило 3–10: средна температура ≥10 °C и ≥10 мм дъжд за денонощие-две, от април до август. |
-| Дъжд | ≥5 мм е „внимание“, ≥20 мм е „опасност“. |
-| Буря | Гръмотевици или пориви ≥15 м/с. Гръмотевици с дъжд или пориви ≥20 м/с са „опасност“. |
-| Слана | Минимум ≤2 °C е „внимание“, ≤0 °C е „опасност“. |
-| Жега | Максимум ≥32 °C е „внимание“, ≥35 °C е „опасност“. |
+| Potato blight | Hutton criteria: a minimum of at least 10 °C and at least 6 hours of humidity at 90 % or more. The second such day in a row is a warning. |
+| Grape downy mildew | The 3-10 rule: a mean of at least 10 °C and at least 10 mm of rain over a day or two, April to August. |
+| Rain | 5 mm or more is a watch; 20 mm or more is a warning. |
+| Storm | Thunder, or gusts of 15 m/s or more, is a watch. Thunder with rain, or gusts of 20 m/s or more, is a warning. |
+| Frost | A minimum of 2 °C or less is a watch; 0 °C or less is a warning. |
+| Heat | A maximum of 32 °C or more is a watch; 35 °C or more is a warning. |
 
-Правилата са в `core/src/alerts.ts`. Нов вид предупреждение е още един запис там.
+The rules live in `core/src/alerts.ts`. A new kind of warning is one more entry there.
 
 ## How it is built
 
