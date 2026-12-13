@@ -96,21 +96,22 @@ function Forecast({ detail }: { detail: PointDetail }) {
       <Section title={t.warnings}>
         <Warnings alerts={weather.alerts.filter(isWarning)} days={weather.days} />
       </Section>
-      {grown.includes('apiary') && (
-        <Section title={`🐝 ${t.bees}`}>
-          <Bees days={ahead.slice(0, 5)} />
-        </Section>
-      )}
-      <SeasonCard detail={detail} grown={grown} />
-      <Section title={`💦 ${t.spraying}`}>
-        <Spraying days={ahead.filter(day => day.sprayKnown)} />
-      </Section>
       <Section title={t.nextHours}>
         <Hours steps={weather.steps.slice(0, 30)} />
       </Section>
       <Section title={t.nextDays}>
         <Days days={weather.days} alerts={weather.alerts} />
       </Section>
+      {/* help for the work, after the weather itself */}
+      <Section title={`💦 ${t.spraying}`}>
+        <Spraying days={ahead.filter(day => day.sprayKnown)} />
+      </Section>
+      {grown.includes('apiary') && (
+        <Section title={`🐝 ${t.bees}`}>
+          <Bees days={ahead.slice(0, 5)} />
+        </Section>
+      )}
+      <SeasonCard detail={detail} grown={grown} />
     </>
   )
 }
