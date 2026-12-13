@@ -7,7 +7,8 @@ import { api, ApiError, type PointSummary, type User } from './api.ts'
 import { MapView, type MapApi } from './MapView.tsx'
 import { PointSheet } from './PointSheet.tsx'
 import { syncPush } from './push.ts'
-import { errorText, setLang, useT } from './texts.ts'
+import { errorText, langPicked, setLang, useT } from './texts.ts'
+import type { Lang } from '../../core/src/i18n.ts'
 import { Toast } from './ui.tsx'
 
 // Where the app is lives in the address after #, so a notification, a
@@ -66,7 +67,11 @@ export function App() {
     if (readRoute().name === 'login') return
     api.me().then(answer => {
       setUser(answer.user)
-      if (answer.user) setLang(answer.user.lang)
+      if (!answer.user) return
+      // a language picked on this device wins; the account learns it
+      if (langPicked()) {
+        if (answer.user.lang !== t.lang) void api.setLang(t.lang).then(next => setUser(next.user)).catch(() => {})
+      } else setLang(answer.user.lang)
     }).catch(() => { setUser(null); setToast(t.offline) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -150,6 +155,7 @@ export function App() {
           <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-teal-50 text-[13px] font-bold text-teal-700 dark:bg-teal-900/60 dark:text-teal-200">?</span>
         </button>
         <div className="flex-1" />
+        <LanguageSwitch onPick={next => { setLang(next); if (user) void api.setLang(next).then(answer => setUser(answer.user)).catch(() => {}) }} />
         <button onClick={() => go('#/account')} aria-label={user ? t.account : t.signIn}
           className={`pointer-events-auto flex h-12 items-center gap-2 rounded-2xl bg-white/90 px-3 shadow-lg shadow-slate-900/10 backdrop-blur transition-[margin] dark:bg-slate-900/90 ${sheetOpen ? 'md:mr-[432px]' : ''}`}>
           {user
@@ -205,6 +211,24 @@ export function App() {
       {route.name === 'add' && user === null && <AccountSheet user={null} points={[]} onClose={close} onUser={setUser} onOpenPoint={() => {}} onAdmin={() => {}} toast={setToast} installPrompt={null} />}
 
       {toast && <Toast text={toast} onDone={() => setToast('')} />}
+    </div>
+  )
+}
+
+/** БГ | EN on the map itself, the one in use marked: whoever is or is not signed in. */
+function LanguageSwitch({ onPick, className = '' }: { onPick(lang: Lang): void; className?: string }) {
+  const t = useT()
+  const names: Record<Lang, [string, string]> = { bg: ['БГ', 'Български'], en: ['EN', 'English'] }
+  return (
+    <div role="group" aria-label={t.language}
+      className={`pointer-events-auto flex h-12 items-center gap-0.5 rounded-2xl bg-white/90 p-1 shadow-lg shadow-slate-900/10 backdrop-blur dark:bg-slate-900/90 ${className}`}>
+      {(['bg', 'en'] as Lang[]).map(lang => (
+        <button key={lang} onClick={() => { if (lang !== t.lang) onPick(lang) }} aria-pressed={lang === t.lang} title={names[lang][1]}
+          className={`h-10 min-w-10 rounded-xl px-2 text-sm font-semibold transition ${lang === t.lang
+            ? 'bg-teal-600 text-white' : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+          {names[lang][0]}
+        </button>
+      ))}
     </div>
   )
 }

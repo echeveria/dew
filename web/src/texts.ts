@@ -326,7 +326,8 @@ const KEY = 'rosa-lang'
 function initial(): Lang {
   const saved = localStorage.getItem(KEY)
   if (isLang(saved)) return saved
-  return navigator.languages.some(l => l.startsWith('bg')) || !navigator.languages.some(l => l.startsWith('en')) ? 'bg' : 'en'
+  // Rosa is made for Bulgaria: Bulgarian unless someone picks English
+  return 'bg'
 }
 
 let current: Lang = initial()
@@ -341,6 +342,9 @@ export function setLang(lang: Lang): void {
 }
 
 export function lang(): Lang { return current }
+
+/** Whether someone on this device has picked a language themselves. */
+export function langPicked(): boolean { return isLang(localStorage.getItem(KEY)) }
 
 export function useLang(): Lang {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener) }, () => current)
