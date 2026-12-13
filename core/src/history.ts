@@ -91,10 +91,49 @@ export function waterBalance(season: Season, before: string, days = 7): number |
   return Math.round(recent.reduce((sum, day) => sum + (day.rain >= EFFECTIVE_RAIN ? day.rain : 0) - (day.et0 ?? 0), 0) * 10) / 10
 }
 
-/** What the card shows of the season: the codling moth sum and the water balance. */
-export function seasonSummary(season: Season, today: string) {
-  const covered = coversYear(season, today)
-  const sum = covered ? Math.round(degreeDaysBefore(season, today)) : null
-  const reached = sum === null ? null : [...CODLING_STAGES].reverse().find(stage => sum >= stage.sum)?.stage ?? 'before'
-  return { since: season.past[0]?.date ?? null, degreeDays: sum, codlingStage: reached, waterBalance: waterBalance(season, today) }
+/** Where codling moth stands, in words the card can say. */
+export interface CodlingStatus {
+  /** Before April it has not started, after September it is over. */
+  phase: 'before' | 'season' | 'after'
+  /** Degree-days since 1 January. */
+  sum: number
+  /** Generations whose eggs have hatched so far (0 to 3). */
+  generations: number
+  /** The stage still to come, if any. */
+  next: { stage: (typeof CODLING_STAGES)[number]['stage']; sum: number } | null
+  /** About how many days until it, from today (0 is today); null when it cannot be guessed. */
+  inDays: number | null
+}
+
+/**
+ * Where codling moth stands today. The days until the next stage come from
+ * the forecast's temperatures, then from the past week's pace.
+ */
+export function codlingStatus(season: Season, today: string, ahead: { tempMin: number; tempMax: number }[] = []): CodlingStatus | null {
+  if (!coversYear(season, today)) return null
+  const sum = degreeDaysBefore(season, today)
+  const month = Number(today.slice(5, 7))
+  const phase = month < 4 ? 'before' : month > 9 ? 'after' : 'season'
+  const generations = CODLING_STAGES.filter(stage => stage.stage !== 'flight' && sum >= stage.sum).length
+  const next = CODLING_STAGES.find(stage => sum < stage.sum) ?? null
+  let inDays: number | null = null
+  if (next && phase === 'season') {
+    let running = sum
+    ahead.forEach((day, index) => {
+      running += degreeDays(day.tempMin, day.tempMax)
+      if (inDays === null && running >= next.sum) inDays = index
+    })
+    if (inDays === null) {
+      const week = season.past.filter(day => day.date < today).slice(-7)
+      const pace = week.reduce((total, day) => total + degreeDays(day.tempMin, day.tempMax), 0) / Math.max(1, week.length)
+      // slower than half a degree-day a day is no pace to count on
+      if (pace >= 0.5) inDays = ahead.length + Math.ceil((next.sum - running) / pace)
+    }
+  }
+  return { phase, sum: Math.round(sum), generations, next: next && { stage: next.stage, sum: next.sum }, inDays }
+}
+
+/** What the card shows of the season: codling moth and the water balance. */
+export function seasonSummary(season: Season, today: string, ahead: { tempMin: number; tempMax: number }[] = []) {
+  return { since: season.past[0]?.date ?? null, codling: codlingStatus(season, today, ahead), waterBalance: waterBalance(season, today) }
 }

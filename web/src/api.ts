@@ -26,7 +26,14 @@ export interface PointDetail {
   myCrops: string[]
   weather: null | {
     updatedAt: string; days: Day[]; steps: Step[]; alerts: Alert[]; today: string
-    season: { since: string | null; degreeDays: number | null; codlingStage: string | null; waterBalance: number | null }
+    season: {
+      since: string | null
+      waterBalance: number | null
+      codling: null | {
+        phase: 'before' | 'season' | 'after'; sum: number; generations: number
+        next: { stage: 'flight' | 'hatch1' | 'hatch2' | 'hatch3'; sum: number } | null; inDays: number | null
+      }
+    }
   }
 }
 

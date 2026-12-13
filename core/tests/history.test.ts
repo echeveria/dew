@@ -49,7 +49,14 @@ describe('season', () => {
     expect(SHARED.bg.kinds.codling.about).toContain('Точността е ниска')
     // without the spring, nothing is said
     expect(evaluate([day('2026-04-29')], ['orchard'], { past: warm, et0Ahead: {} }).some(a => a.kind === 'codling')).toBe(false)
-    expect(seasonSummary(season, '2026-04-29')).toMatchObject({ degreeDays: 90, codlingStage: 'before' })
+    // 90 of 100 to first flight; at 5 a day, two days
+    expect(seasonSummary(season, '2026-04-29').codling).toMatchObject({ phase: 'season', sum: 90, generations: 0, next: { stage: 'flight', sum: 100 }, inDays: 2 })
+    // with a forecast of 15 degree-days today it is today
+    expect(seasonSummary(season, '2026-04-29', [{ tempMin: 20, tempMax: 30 }]).codling?.inDays).toBe(0)
+    // after September it is over, and says how many generations hatched
+    const year = past('2026-01-01', 340, date => date >= '2026-04-01' && date < '2026-10-01'
+      ? { tempMin: 15, tempMax: 30, rain: 0, et0: 4 } : { tempMin: 0, tempMax: 8, rain: 0, et0: 1 })
+    expect(seasonSummary({ past: year, et0Ahead: {} }, '2026-12-07').codling).toMatchObject({ phase: 'after', generations: 3, next: null, inDays: null })
   })
 
   it('irrigation: a week of evaporation outrunning the rain, with little rain ahead', () => {

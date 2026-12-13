@@ -327,7 +327,7 @@ describe('warnings', () => {
     // 7 dry days at 4 mm a day
     expect(detail.weather.season.waterBalance).toBe(-28)
     expect(detail.weather.season.since).toMatch(/^\d{4}-01-01$/)
-    expect(typeof detail.weather.season.degreeDays).toBe('number')
+    expect(typeof detail.weather.season.codling.sum).toBe('number')
   })
 
   it('unsubscribes when no kinds are left', async () => {

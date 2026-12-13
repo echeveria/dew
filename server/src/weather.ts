@@ -34,7 +34,7 @@ export function seasonOf(db: Db, pointId: number): { season: Season; fetchedAt: 
 
 /** The season's figures the card shows. */
 export function seasonFigures(weather: Weather, today = localDate(Date.now())) {
-  return seasonSummary(weather.season, today)
+  return seasonSummary(weather.season, today, weather.days.filter(day => day.date >= today && day.hoursCovered >= 20))
 }
 
 /** A JSON array of crops, as stored. */

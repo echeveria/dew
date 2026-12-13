@@ -188,11 +188,24 @@ function Warnings({ alerts, days }: { alerts: Alert[]; days: Day[] }) {
 
 const THIRSTY = ['potato', 'tomato', 'vegetables', 'orchard', 'field']
 
+type Codling = NonNullable<NonNullable<PointDetail['weather']>['season']['codling']>
+
+/** Where codling moth stands, in a sentence or two. */
+function codlingText(t: ReturnType<typeof useT>, c: Codling): string {
+  if (c.phase === 'after') return t.codlingAfter[c.generations]
+  if (c.phase === 'before') return t.codlingBefore.replace('%1', String(c.sum))
+  if (!c.next) return t.codlingAllDone
+  const progress = t.codlingProgress.replace('%1', String(c.sum)).replace('%2', String(c.next.sum)).replace('%3', t.codlingNext[c.next.stage])
+  if (c.inDays === null) return progress
+  return `${progress} ${c.inDays === 0 ? t.codlingToday : t.codlingInDays.replace('%1', String(c.inDays))}`
+}
+
 function SeasonCard({ detail, grown }: { detail: PointDetail; grown: string[] }) {
   const t = useT()
   const season = detail.weather?.season
   if (!season) return null
-  const moth = grown.includes('orchard') && season.degreeDays !== null
+  const codling = season.codling
+  const moth = grown.includes('orchard') && codling !== null
   const water = grown.some(crop => THIRSTY.includes(crop)) && season.waterBalance !== null
   if (!moth && !water) return null
   return (
@@ -200,10 +213,9 @@ function SeasonCard({ detail, grown }: { detail: PointDetail; grown: string[] })
       <dl className="space-y-2 text-[15px]">
         {moth && (
           <div>
-            <dt className="text-sm text-slate-500">🐛 {t.seasonDegreeDays}</dt>
-            <dd className="font-semibold text-slate-900 dark:text-white">
-              {season.degreeDays} {t.seasonDegreeUnit} · {t.codlingStage[season.codlingStage ?? 'before']}
-            </dd>
+            <dt className="text-sm text-slate-500">🐛 {t.codlingTitle}</dt>
+            <dd className="font-semibold text-slate-900 dark:text-white">{codlingText(t, codling!)}</dd>
+            <dd className="mt-0.5 text-[13px] leading-snug text-slate-500">{t.codlingHow}</dd>
           </div>
         )}
         {water && (
