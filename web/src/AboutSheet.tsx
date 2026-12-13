@@ -10,6 +10,7 @@ import { KIND_ICON } from './weather.ts'
 const KINDS: { kind: KindId; crops?: string }[] = [
   { kind: 'blight', crops: '🥔🍅' }, { kind: 'downy', crops: '🍇' }, { kind: 'powdery', crops: '🍇' },
   { kind: 'botrytis', crops: '🍇' }, { kind: 'wintercold', crops: '🍇' }, { kind: 'scab', crops: '🍎' }, { kind: 'fireblight', crops: '🍎' },
+  { kind: 'codling', crops: '🍎' }, { kind: 'irrigation', crops: '🥔🍅🥬🍎🌾' },
   { kind: 'rain' }, { kind: 'storm' }, { kind: 'frost' }, { kind: 'heat' }
 ]
 

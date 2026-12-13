@@ -18,7 +18,9 @@ The app explains all of this itself: tap **Rosa ?** at the top left. It also ope
 2. **Sign in with your email.** The **Sign in** button at the top right. You get a mail with a code, no password.
 3. **Request your own point.** Tap **＋ Request a point**, move the map so the crosshair is on the field or vineyard, give it a name and pick the crops.
    - Potatoes and tomatoes bring potato blight warnings.
-   - A vineyard brings downy mildew warnings.
+   - A vineyard brings downy and powdery mildew, grey mould and winter cold.
+   - An orchard brings scab, fire blight and codling moth.
+   - Potatoes, tomatoes, vegetables, an orchard and field crops bring time to water.
    - An apiary brings bee flight.
    - Rain, storm, frost, heat and the spraying windows apply to every point.
 4. **Wait for approval.** The admin looks at the request. Once approved, Dew starts watching the weather there.
@@ -64,7 +66,16 @@ Point names show once you zoom in. The button at the bottom right shows where yo
 | Grape downy mildew | The 3-10 rule: a mean of at least 10 °C and at least 10 mm of rain over a day or two, April to August. |
 | Rain | 5 mm or more is a watch; 20 mm or more is a warning. |
 | Storm | Thunder, or gusts of 15 m/s or more, is a watch. Thunder with rain, or gusts of 20 m/s or more, is a warning. |
-| Frost | A minimum of 2 °C or less is a watch; 0 °C or less is a warning. |
+| Frost | A minimum of 2 °C or less is a watch; 0 °C or less is a warning. Under a clear (cloud ≤ 30 %), calm (wind ≤ 2 m/s) night sky, 4 °C is a watch and 2 °C a warning, as the ground cools more than the air. |
+| Grape powdery mildew | After the Gubler-Thomas index: days in a row with at least 6 hours on end at 21–30 °C. The second is a watch, the third a warning. April to September. |
+| Grey mould (grapes) | A wet spell of 15 hours or more at a mean of 15–25 °C; 24 hours is a warning. May to October. |
+| Winter cold (grapes) | A minimum of −15 °C or less is a watch, −18 °C a warning: dormant buds freeze. |
+| Apple and pear scab | Mills' table, as revised by MacHardy and Gadoury: hours of wet leaves enough for a light infection at the spell's mean temperature are a watch, half as long again a warning. March to July. |
+| Fire blight · *rough* | A simplified Maryblyt for April and May, taken as bloom: a mean of 15.6 °C or more, a wetting, and over three days 55 (watch) or 110 (warning) degree-hours above 18.3 °C. Accuracy is low: Dew does not know when the trees bloom. |
+| Codling moth · *rough* | Degree-days above 10 °C (up to 31 °C) since 1 January: about 100 is first flight (a watch: hang traps), about 350, 960 and 1570 each generation's egg hatch (a warning). Accuracy is low: without a trap the start is a guess. Needs the year from 1 March. |
+| Time to water · *rough* | Over the past 7 days evapotranspiration (FAO-56) outran the rain that counts (2 mm a day or more) by 25 mm (watch) or 40 mm (warning), and the next 3 days bring under 10 mm. April to September. Accuracy is low: it knows neither the crop, the soil, nor your watering. |
+
+Wet leaves are hours with rain or humidity of 90 % or more; one dry hour does not end a spell. The kinds marked *rough* say so in the app too.
 | Heat | A maximum of 32 °C or more is a watch; 35 °C or more is a warning. |
 
 These are not warnings but chances, so they never colour a pin:
@@ -83,7 +94,7 @@ The rules live in `core/src/alerts.ts`. A new kind of warning is one more entry 
 - `server/`: Fastify 5 with `node:sqlite`. It handles magic-link sign-in, points, subscriptions and Web Push (VAPID keys are made on first start and kept in the database). Every 10 minutes it refreshes the forecasts, honouring MET Norway's `Expires` header, and sends each warning once.
 - `web/`: React 19, Vite, Tailwind 4 and MapLibre with OpenFreeMap tiles. A service worker handles push and offline use.
 
-The forecast comes from [MET Norway Locationforecast 2.0](https://api.met.no/) under CC BY 4.0.
+The forecast comes from [MET Norway Locationforecast 2.0](https://api.met.no/) under CC BY 4.0. The season so far (daily temperatures, rain and evapotranspiration since 1 January, for codling moth and watering) comes from [Open-Meteo](https://open-meteo.com/) under CC BY 4.0, fetched twice a day per point.
 
 ## Running it
 

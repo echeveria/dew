@@ -4,7 +4,7 @@ import { resendMailer } from '../src/mail.ts'
 import type { PushRow } from '../src/db.ts'
 import type { ForecastSource } from '../src/metno.ts'
 import type { Message } from '../src/push.ts'
-import { notify } from '../src/weather.ts'
+import { notify, refreshSeason } from '../src/weather.ts'
 
 /** A MET Norway answer for the next three days: warm, humid nights, wet mornings. */
 function muggyForecast(): string {
@@ -152,7 +152,7 @@ describe('points', () => {
     const detail = await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
     expect(detail.statusCode).toBe(200)
     const body = detail.json()
-    expect(body.kinds).toEqual(['blight', 'downy', 'powdery', 'botrytis', 'wintercold', 'rain', 'storm', 'frost', 'heat', 'spray', 'spraybees'])
+    expect(body.kinds).toEqual(['blight', 'downy', 'powdery', 'botrytis', 'wintercold', 'irrigation', 'rain', 'storm', 'frost', 'heat', 'spray', 'spraybees'])
     expect(body.weather.days.length).toBeGreaterThan(1)
     expect(body.weather.steps.length).toBeGreaterThan(10)
     expect(body.weather.alerts.some((alert: { kind: string }) => alert.kind === 'blight')).toBe(true)
@@ -294,6 +294,40 @@ describe('warnings', () => {
     await notify({ db: context.db, pusher: { publicKey: '', send: async (device: PushRow, message: Message) => { pushed.push({ device, message }); return 'sent' as const } }, publicUrl: '', log: () => {} }, point)
     expect(pushed.length).toBe(1)
     expect(pushed[0].message.title).toBe('Нивата: Прозорец за пръскане')
+  })
+
+  it('fetch the season once, from 1 January, and show its figures', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Градината', lat: 42.2, lon: 24.7, crops: ['orchard', 'vegetables'] } })
+    const id = made.json().point.id
+    const point = context.db.prepare('SELECT * FROM points WHERE id = ?').get(id) as never
+    const calls: string[] = []
+    const daily = (start: number, count: number) => {
+      const time = Array.from({ length: count }, (_, i) => new Date(start + i * 86400_000).toISOString().slice(0, 10))
+      return { daily: { time, temperature_2m_max: time.map(() => 20), temperature_2m_min: time.map(() => 10),
+        precipitation_sum: time.map(() => 0), et0_fao_evapotranspiration: time.map(() => 4) } }
+    }
+    const now = Date.now()
+    const yearStart = Date.parse(`${new Date(now).getUTCFullYear()}-01-01T12:00:00Z`)
+    const history = {
+      archive: async (_lat: number, _lon: number, start: string, end: string) => {
+        calls.push(`archive ${start}`)
+        return daily(Date.parse(`${start}T12:00:00Z`), Math.max(0, Math.round((Date.parse(`${end}T12:00:00Z`) - Date.parse(`${start}T12:00:00Z`)) / 86400_000) + 1))
+      },
+      recent: async () => { calls.push('recent'); return daily(now - 14 * 86400_000, 18) }
+    }
+    expect(await refreshSeason(context.db, history, point, now)).toBe(true)
+    // half a day later nothing is fetched; the archive is fetched once only
+    expect(await refreshSeason(context.db, history, point, now + 3600_000)).toBe(false)
+    await refreshSeason(context.db, history, point, now + 13 * 3600_000)
+    if (now - yearStart > 8 * 86400_000) expect(calls.filter(call => call.startsWith('archive'))).toHaveLength(1)
+    expect(calls.filter(call => call === 'recent')).toHaveLength(2)
+
+    const detail = (await context.app.inject({ method: 'GET', url: `/api/points/${id}` })).json()
+    // 7 dry days at 4 mm a day
+    expect(detail.weather.season.waterBalance).toBe(-28)
+    expect(detail.weather.season.since).toMatch(/^\d{4}-01-01$/)
+    expect(typeof detail.weather.season.degreeDays).toBe('number')
   })
 
   it('unsubscribes when no kinds are left', async () => {

@@ -85,6 +85,22 @@ export function openDb(path: string): Db {
       auth TEXT NOT NULL,
       created_at INTEGER NOT NULL
     );
+    -- the season so far, day by day, from Open-Meteo
+    CREATE TABLE IF NOT EXISTS history (
+      point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE,
+      date TEXT NOT NULL,
+      temp_min REAL NOT NULL,
+      temp_max REAL NOT NULL,
+      rain REAL NOT NULL,
+      et0 REAL,
+      PRIMARY KEY (point_id, date)
+    );
+    -- when the season was last fetched, and evapotranspiration ahead (JSON by date)
+    CREATE TABLE IF NOT EXISTS history_meta (
+      point_id INTEGER PRIMARY KEY REFERENCES points(id) ON DELETE CASCADE,
+      fetched_at INTEGER NOT NULL,
+      et0_ahead TEXT NOT NULL DEFAULT '{}'
+    );
     -- each warning is sent once per point, kind, day and level
     CREATE TABLE IF NOT EXISTS sent_alerts (
       point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE,

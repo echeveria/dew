@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import fastifyStatic from '@fastify/static'
 import { buildApp } from './app.ts'
 import { logMailer, resendMailer, smtpMailer, type Mailer } from './mail.ts'
-import { metNo } from './metno.ts'
+import { metNo, openMeteo } from './metno.ts'
 import { webPush } from './push.ts'
 import { openDb } from './db.ts'
 import { round } from './weather.ts'
@@ -68,7 +68,7 @@ let running = false
 async function tick() {
   if (running) return
   running = true
-  try { await round({ db, pusher, publicUrl, source: metNo(`rosa/0.1 ${contact}`.trim()), log: text => app.log.warn(text) }) }
+  try { await round({ db, pusher, publicUrl, source: metNo(`rosa/0.1 ${contact}`.trim()), history: openMeteo(`rosa/0.1 ${contact}`.trim()), log: text => app.log.warn(text) }) }
   finally { running = false }
 }
 void tick()

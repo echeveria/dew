@@ -9,7 +9,7 @@ import { openDb, type Db, type PointRow, type SubscriptionRow, type UserRow } fr
 import type { Mailer } from './mail.ts'
 import type { ForecastSource } from './metno.ts'
 import type { Pusher } from './push.ts'
-import { cropList, crops, kindsOf, refresh, weatherOf } from './weather.ts'
+import { cropList, crops, kindsOf, refresh, seasonFigures, weatherOf } from './weather.ts'
 
 export interface Options {
   dbPath: string
@@ -286,6 +286,8 @@ export async function buildApp(options: Options): Promise<Context> {
         // the next two days hour by hour, for the chart
         steps: weather.steps.filter(step => Date.parse(step.time) >= now - 3600_000 && step.hours === 1).slice(0, 48),
         alerts: weather.alerts.filter(alert => kinds.includes(alert.kind)),
+        // the season so far (Open-Meteo): codling moth degree-days and the water balance
+        season: seasonFigures(weather),
         today: localDate(now)
       }
     }

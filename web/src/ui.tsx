@@ -139,7 +139,8 @@ export function Credits({ forecastBy, sourceCode, updated }: { forecastBy?: stri
       {forecastBy && (
         <p>
           {forecastBy}{' '}
-          <a className={link} href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a>{' '}
+          <a className={link} href="https://www.met.no/en" target="_blank" rel="noopener">MET Norway</a>{' · '}
+          <a className={link} href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>{' '}
           (<a className={link} href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)
           {updated && <> · {updated}</>}
         </p>

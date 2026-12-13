@@ -101,6 +101,7 @@ function Forecast({ detail }: { detail: PointDetail }) {
           <Bees days={ahead.slice(0, 5)} />
         </Section>
       )}
+      <SeasonCard detail={detail} grown={grown} />
       <Section title={`💦 ${t.spraying}`}>
         <Spraying days={ahead.filter(day => day.sprayKnown)} />
       </Section>
@@ -182,6 +183,40 @@ function Warnings({ alerts, days }: { alerts: Alert[]; days: Day[] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+const THIRSTY = ['potato', 'tomato', 'vegetables', 'orchard', 'field']
+
+function SeasonCard({ detail, grown }: { detail: PointDetail; grown: string[] }) {
+  const t = useT()
+  const season = detail.weather?.season
+  if (!season) return null
+  const moth = grown.includes('orchard') && season.degreeDays !== null
+  const water = grown.some(crop => THIRSTY.includes(crop)) && season.waterBalance !== null
+  if (!moth && !water) return null
+  return (
+    <Section title={`🗓️ ${t.season}`}>
+      <dl className="space-y-2 text-[15px]">
+        {moth && (
+          <div>
+            <dt className="text-sm text-slate-500">🐛 {t.seasonDegreeDays}</dt>
+            <dd className="font-semibold text-slate-900 dark:text-white">
+              {season.degreeDays} {t.seasonDegreeUnit} · {t.codlingStage[season.codlingStage ?? 'before']}
+            </dd>
+          </div>
+        )}
+        {water && (
+          <div>
+            <dt className="text-sm text-slate-500">💧 {t.seasonBalance}</dt>
+            <dd className={`font-semibold ${season.waterBalance! <= -25 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-900 dark:text-white'}`}>
+              {season.waterBalance! > 0 ? '+' : ''}{season.waterBalance} {t.mm}
+            </dd>
+          </div>
+        )}
+      </dl>
+      <p className="mt-2 text-[13px] leading-snug text-slate-500">{t.seasonNote.replace('%1', season.since ? dayName(season.since, t.lang) : '—')}</p>
+    </Section>
   )
 }
 

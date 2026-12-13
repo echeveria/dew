@@ -1,4 +1,5 @@
 import type { Day } from './forecast.ts'
+import { CODLING_STAGES, coversYear, degreeDays, degreeDaysBefore, EFFECTIVE_RAIN, waterBalance, type Season } from './history.ts'
 
 // What Rosa warns about. Each kind reads the daily summaries and says, per
 // day, how serious it is: 1 a watch (conditions are close, or the forecast
@@ -6,7 +7,7 @@ import type { Day } from './forecast.ts'
 // rather than a danger (GOOD_NEWS): they are not warnings and do not colour
 // a pin. A new kind is one more entry in KINDS and its texts in i18n.ts.
 
-export type KindId = 'blight' | 'downy' | 'powdery' | 'botrytis' | 'wintercold' | 'scab' | 'fireblight'
+export type KindId = 'blight' | 'downy' | 'powdery' | 'botrytis' | 'wintercold' | 'scab' | 'fireblight' | 'codling' | 'irrigation'
   | 'rain' | 'storm' | 'frost' | 'heat' | 'bees' | 'spray' | 'spraybees'
 export type Level = 1 | 2
 
@@ -25,7 +26,8 @@ interface KindRule {
   id: KindId
   /** Crops it matters for; empty means everyone. */
   crops: string[]
-  evaluate(days: Day[]): Alert[]
+  /** The season so far is given when it is known (Open-Meteo); rules that need it say nothing without. */
+  evaluate(days: Day[], season?: Season): Alert[]
 }
 
 /**
@@ -283,10 +285,59 @@ function sprayRule(id: 'spray' | 'spraybees'): KindRule {
   }
 }
 
-export const KINDS: readonly KindRule[] = [blight, downy, powdery, botrytis, wintercold, scab, fireblight,
+/**
+ * Codling moth in the orchard: the day the degree-days since 1 January reach
+ * a stage (CODLING_STAGES). First flight is a watch (time to hang traps),
+ * each egg hatch a warning (time to spray). Only when the year is known
+ * from 1 March. Rough: without a trap the start is a guess.
+ */
+const codling: KindRule = {
+  id: 'codling',
+  crops: ['orchard'],
+  evaluate(days, season) {
+    if (!season || !days.length || !coversYear(season, days[0].date)) return []
+    const alerts: Alert[] = []
+    let sum = degreeDaysBefore(season, days[0].date)
+    for (const day of days) {
+      const before = sum
+      sum += degreeDays(day.tempMin, day.tempMax)
+      CODLING_STAGES.forEach((stage, index) => {
+        if (before < stage.sum && sum >= stage.sum) {
+          alerts.push({ kind: 'codling', date: day.date, level: stage.level, facts: { sum: Math.round(sum), stage: index } })
+        }
+      })
+    }
+    return alerts
+  }
+}
+
+/**
+ * Time to water, April to September: over the past seven days the
+ * evapotranspiration has outrun the rain that counts by 25 mm (a watch) or
+ * 40 mm (a warning), and the next three days bring less than 10 mm. Given
+ * for today only. Rough: it knows neither the crop nor the soil.
+ */
+const irrigation: KindRule = {
+  id: 'irrigation',
+  crops: ['potato', 'tomato', 'vegetables', 'orchard', 'field'],
+  evaluate(days, season) {
+    const today = days[0]
+    if (!season || !today) return []
+    const month = Number(today.date.slice(5, 7))
+    if (month < 4 || month > 9) return []
+    const balance = waterBalance(season, today.date)
+    if (balance === null) return []
+    const coming = days.slice(0, 3).reduce((sum, day) => sum + (day.rain >= EFFECTIVE_RAIN ? day.rain : 0), 0)
+    if (coming >= 10) return []
+    const level: Level | 0 = balance <= -40 ? 2 : balance <= -25 ? 1 : 0
+    return level ? [{ kind: 'irrigation', date: today.date, level, facts: { deficit: Math.round(-balance), coming: round(coming) } }] : []
+  }
+}
+
+export const KINDS: readonly KindRule[] = [blight, downy, powdery, botrytis, wintercold, scab, fireblight, codling, irrigation,
   rain, storm, frost, heat, bees, sprayRule('spray'), sprayRule('spraybees')]
 /** Kinds whose rule is a rough guide: the app says that their accuracy is low. */
-export const ROUGH: readonly KindId[] = ['fireblight']
+export const ROUGH: readonly KindId[] = ['fireblight', 'codling', 'irrigation']
 /** Kinds that tell of a chance, not a danger. */
 export const GOOD_NEWS: readonly KindId[] = ['bees', 'spray', 'spraybees']
 export const isWarning = (alert: Alert): boolean => !GOOD_NEWS.includes(alert.kind)
@@ -300,9 +351,9 @@ export function kindsFor(crops: readonly string[]): KindId[] {
 }
 
 /** Every crop's, for the union of what a point and its subscribers grow. */
-export function evaluate(days: Day[], crops: readonly string[] = CROPS): Alert[] {
+export function evaluate(days: Day[], crops: readonly string[] = CROPS, season?: Season): Alert[] {
   const wanted = new Set(kindsFor(crops))
-  return KINDS.filter(kind => wanted.has(kind.id)).flatMap(kind => kind.evaluate(days))
+  return KINDS.filter(kind => wanted.has(kind.id)).flatMap(kind => kind.evaluate(days, season))
 }
 
 /** The worst level per kind over the days given, for the colour of a pin; warnings only. */

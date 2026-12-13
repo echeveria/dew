@@ -24,7 +24,10 @@ export interface PointDetail {
   subscribed: KindId[] | null
   /** What this person grows at the point besides its own crops. */
   myCrops: string[]
-  weather: null | { updatedAt: string; days: Day[]; steps: Step[]; alerts: Alert[]; today: string }
+  weather: null | {
+    updatedAt: string; days: Day[]; steps: Step[]; alerts: Alert[]; today: string
+    season: { since: string | null; degreeDays: number | null; codlingStage: string | null; waterBalance: number | null }
+  }
 }
 
 export class ApiError extends Error {
