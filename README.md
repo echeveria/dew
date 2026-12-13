@@ -2,11 +2,11 @@
 
 **Try it: https://dew.germanovy.eu**
 
-Forecasts of potato late blight, grape downy mildew, rain, storms, frost and heat for chosen points on a map, with notifications on the phone. Made for Bulgaria. The app speaks Bulgarian and English, and is called Роса (Rosa, "dew") in Bulgarian.
+Forecasts of potato late blight, grape downy mildew, rain, storms, frost and heat for chosen points on a map, plus windows for spraying and bee flight for beekeepers, with notifications on the phone. Made for Bulgaria. The app speaks Bulgarian and English, and is called Роса (Rosa, "dew") in Bulgarian.
 
 <img src="docs/screenshot-phone.png" width="300" alt="Dew on a phone"> <img src="docs/screenshot-desktop.png" width="520" alt="Dew on a desktop">
 
-**Dew is not a weather forecast.** It is a guide for farmers and gardeners: it watches the weather at the points on the map and tells you when it may harm the crops. Above all it warns of **potato late blight** and **grape downy mildew**, the two diseases of warm, wet spells, and also of heavy rain, storms, frost and heat, up to three days ahead.
+**Dew is not a weather forecast.** It is a guide for farmers and gardeners: it watches the weather at the points on the map and tells you when it may harm the crops. Above all it warns of **potato late blight** and **grape downy mildew**, the two diseases of warm, wet spells, and also of heavy rain, storms, frost and heat, up to three days ahead. It also points out when the weather suits spraying, with or without bees in the air, and how many hours bees will fly.
 
 A warning means conditions favour the disease, not that it will surely come. Use it to plan a look at the field or a spray, alongside your own eyes and local advice.
 
@@ -19,9 +19,10 @@ The app explains all of this itself: tap **Rosa ?** at the top left. It also ope
 3. **Request your own point.** Tap **＋ Request a point**, move the map so the crosshair is on the field or vineyard, give it a name and pick the crops.
    - Potatoes and tomatoes bring potato blight warnings.
    - A vineyard brings downy mildew warnings.
-   - Rain, storm, frost and heat apply to every point.
+   - An apiary brings bee flight.
+   - Rain, storm, frost, heat and the spraying windows apply to every point.
 4. **Wait for approval.** The admin looks at the request. Once approved, Dew starts watching the weather there.
-5. **Subscribe to notifications.** Open the point, turn on notifications and pick what about. Each new warning brings one notification.
+5. **Subscribe to notifications.** Open the point and mark what you grow there, say an apiary, vegetables and a vineyard, even if the point does not list them: you see everything for them. Then pick what to be notified about. Each new warning brings one notification.
 6. **Put it on your phone.** From **Account** or the browser menu, add Dew as an app. On iPhone notifications work only that way: Share → *Add to Home Screen*.
 
 ### What is on the map
@@ -43,10 +44,12 @@ Point names show once you zoom in. The button at the bottom right shows where yo
 - **Forecasts only for approved points.** A signed-in person requests a point by picking a place and its crops, and the admin approves it.
 - **Details on tap.**
   - The warnings, explained in words.
+  - Spraying windows for the days forecast hour by hour, by the weather alone and while bees stay home.
+  - For an apiary, how many hours, and which, bees will fly over five days.
   - The next hours: temperature, rain, and humidity of 90 % or more.
   - Nine days ahead.
 - **Notifications.**
-  - Subscribe to a point and choose what about: blight, rain, storm and so on.
+  - Subscribe to a point, mark what you grow there yourself, and choose what about: blight, frost, a spraying window, bees flying again and so on.
   - They arrive by Web Push.
   - On iPhone they work once the app is added to the home screen.
 - **Sign-in by email only.** No password: you get a link that works for 30 minutes.
@@ -63,6 +66,14 @@ Point names show once you zoom in. The button at the bottom right shows where yo
 | Storm | Thunder, or gusts of 15 m/s or more, is a watch. Thunder with rain, or gusts of 20 m/s or more, is a warning. |
 | Frost | A minimum of 2 °C or less is a watch; 0 °C or less is a warning. |
 | Heat | A maximum of 32 °C or more is a watch; 35 °C or more is a warning. |
+
+These are not warnings but chances, so they never colour a pin:
+
+| Kind | Rule |
+|---|---|
+| Spraying window | The day's longest stretch of two hours or more between 5:00 and 22:00 with wind of 1 to 4 m/s, 8 to 25 °C, humidity of 40 % or more, no rain in the hour and under 0.2 mm in the four after it. Only for days forecast hour by hour; notified for tomorrow. |
+| Spraying without bees | The same, in hours bees are not flying: for products harmful to them. |
+| Bees fly again (apiary) | An hour of flight is daylight (sun 5° up), 12 °C or more, wind under 7 m/s, no rain or thunder. Notified on a day they fly after two whole days at home. |
 
 The rules live in `core/src/alerts.ts`. A new kind of warning is one more entry there.
 

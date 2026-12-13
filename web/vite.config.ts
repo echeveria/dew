@@ -19,7 +19,7 @@ export default defineConfig({
       manifest: {
         name: 'Роса',
         short_name: 'Роса',
-        description: 'Прогноза за мана, дъжд и слана за ниви и лозя',
+        description: 'Прогноза за мана, дъжд и слана, пръскане и пчели за ниви, лозя и пчелини',
         lang: 'bg',
         start_url: '/',
         scope: '/',
