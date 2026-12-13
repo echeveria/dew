@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { Alert, KindId } from '../../core/src/alerts.ts'
+import { CROPS, isWarning, type Alert, type KindId } from '../../core/src/alerts.ts'
 import type { Day, Step } from '../../core/src/forecast.ts'
 import { dayName } from '../../core/src/i18n.ts'
+import { localDate } from '../../core/src/forecast.ts'
 import { api, ApiError, type PointDetail, type User } from './api.ts'
 import { enablePush, usePushState } from './push.ts'
 import { errorText, useT } from './texts.ts'
@@ -30,6 +31,11 @@ export function PointSheet({ id, user, onClose, onSignIn, onChanged, onEdit, toa
     return () => { live = false }
   }, [id, user?.email])
 
+  // after the crops change, the kinds and the warnings do too; no skeleton for that
+  function reload() {
+    api.point(id).then(setDetail).catch(() => {})
+  }
+
   const point = detail?.point
   const cropLine = point?.crops.length
     ? point.crops.map(crop => `${CROP_ICON[crop] ?? ''} ${t.shared.crops[crop as keyof typeof t.shared.crops] ?? crop}`).join(' · ')
@@ -53,7 +59,7 @@ export function PointSheet({ id, user, onClose, onSignIn, onChanged, onEdit, toa
       {detail && point?.status === 'approved' && !detail.weather && <p className="text-slate-500">{t.noForecast}</p>}
       {detail && point?.status === 'approved' && (
         <Subscribe detail={detail} user={user} onSignIn={onSignIn} toast={toast}
-          onSaved={subscribed => setDetail({ ...detail, subscribed })} />
+          onSaved={(subscribed, cropsChanged) => { setDetail({ ...detail, subscribed }); if (cropsChanged) reload() }} />
       )}
       {detail && (
         <Credits forecastBy={detail.weather ? t.forecastBy : undefined} sourceCode={t.sourceCode}
@@ -81,11 +87,22 @@ function Forecast({ detail }: { detail: PointDetail }) {
   const late = !!first && first.hoursCovered < 6 && weather.days.length > 1
   const today = late ? weather.days[1] : first
   const now = weather.steps[0]
+  const grown = [...detail.point.crops, ...detail.myCrops]
+  // the days still to come, without one that is nearly over
+  const ahead = late ? weather.days.slice(1) : weather.days
   return (
     <>
       {today && now && <TodayCard day={today} now={now} tomorrow={late} />}
       <Section title={t.warnings}>
-        <Warnings alerts={weather.alerts} days={weather.days} />
+        <Warnings alerts={weather.alerts.filter(isWarning)} days={weather.days} />
+      </Section>
+      {grown.includes('apiary') && (
+        <Section title={`🐝 ${t.bees}`}>
+          <Bees days={ahead.slice(0, 5)} />
+        </Section>
+      )}
+      <Section title={`💦 ${t.spraying}`}>
+        <Spraying days={ahead.filter(day => day.sprayKnown)} />
       </Section>
       <Section title={t.nextHours}>
         <Hours steps={weather.steps.slice(0, 30)} />
@@ -168,6 +185,66 @@ function Warnings({ alerts, days }: { alerts: Alert[]; days: Day[] }) {
   )
 }
 
+function DayLabel({ date, index }: { date: string; index: number }) {
+  const t = useT()
+  return (
+    <span className="w-24 shrink-0 text-[15px] text-slate-800 first-letter:uppercase dark:text-slate-100">
+      {index === 0 && date === localDate(Date.now()) ? t.today : dayName(date, t.lang, 'short').split(',')[0]}
+    </span>
+  )
+}
+
+function Bees({ days }: { days: Day[] }) {
+  const t = useT()
+  return (
+    <>
+      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        {days.map((day, index) => {
+          const flies = day.beeExact ? day.beeHours >= 2 : day.beeHours >= 3
+          const text = day.beeExact
+            ? day.beeHours ? `${day.beeHours} ${t.hoursShort} · ${day.beeFrom}–${day.beeTo} ${t.hoursShort}` : t.beesNone
+            : flies ? t.beesLikely : t.beesLikelyNot
+          return (
+            <li key={day.date} className="flex items-center gap-3 py-2.5">
+              <DayLabel date={day.date} index={index} />
+              <span className="text-xl leading-none">{flies ? '🐝' : '🏠'}</span>
+              <span className={`flex-1 text-[15px] ${flies ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-500'}`}>{text}</span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="mt-2 text-[13px] leading-snug text-slate-500">{t.beesHint}</p>
+    </>
+  )
+}
+
+function Spraying({ days }: { days: Day[] }) {
+  const t = useT()
+  const window = (w: Day['spray']) => w ? `${w.from}–${w.to} ${t.hoursShort}` : t.sprayNone
+  return (
+    <>
+      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+        {days.map((day, index) => (
+          <li key={day.date} className="flex items-center gap-3 py-2.5">
+            <DayLabel date={day.date} index={index} />
+            <span className="grid flex-1 grid-cols-2 gap-2 text-[15px]">
+              <span className={day.spray ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-400'}>
+                <span className="block text-[11px] font-normal tracking-wide text-slate-500 uppercase">💦 {t.sprayAny}</span>
+                {window(day.spray)}
+              </span>
+              <span className={day.sprayNoBees ? 'font-semibold text-slate-900 dark:text-white' : 'text-slate-400'}>
+                <span className="block text-[11px] font-normal tracking-wide text-slate-500 uppercase">🌙 {t.sprayNoBees}</span>
+                {window(day.sprayNoBees)}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[13px] leading-snug text-slate-500">{t.sprayHint}</p>
+    </>
+  )
+}
+
 function Hours({ steps }: { steps: Step[] }) {
   const t = useT()
   const maxRain = Math.max(1, ...steps.map(step => step.rain))
@@ -200,7 +277,7 @@ function Days({ days, alerts }: { days: Day[]; alerts: Alert[] }) {
   return (
     <ul className="divide-y divide-slate-100 dark:divide-slate-800">
       {days.map((day, index) => {
-        const kinds = [...new Set(alerts.filter(alert => alert.date === day.date).map(alert => alert.kind))] as KindId[]
+        const kinds = [...new Set(alerts.filter(alert => alert.date === day.date && isWarning(alert)).map(alert => alert.kind))] as KindId[]
         return (
           <li key={day.date} className="flex items-center gap-3 py-2.5">
             <span className="w-20 shrink-0 text-[15px] text-slate-800 first-letter:uppercase dark:text-slate-100">
@@ -225,20 +302,33 @@ function Days({ days, alerts }: { days: Day[]; alerts: Alert[] }) {
 }
 
 function Subscribe({ detail, user, onSignIn, onSaved, toast }: {
-  detail: PointDetail; user: User | null; onSignIn(): void; onSaved(kinds: KindId[] | null): void; toast(text: string): void
+  detail: PointDetail; user: User | null; onSignIn(): void; onSaved(kinds: KindId[] | null, cropsChanged: boolean): void; toast(text: string): void
 }) {
   const t = useT()
   const [push, setPush] = usePushState()
   const [busy, setBusy] = useState(false)
   const chosen = new Set(detail.subscribed ?? [])
 
+  async function toggleCrop(crop: string, on: boolean) {
+    const next = on ? [...detail.myCrops, crop] : detail.myCrops.filter(c => c !== crop)
+    setBusy(true)
+    try {
+      const { subscribed } = await api.subscribe(detail.point.id, { crops: next })
+      onSaved(subscribed, true)
+    } catch (problem) {
+      toast(errorText(problem instanceof ApiError ? problem.code : 'default'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function toggle(kind: KindId, on: boolean) {
     const next = new Set(chosen)
     if (on) next.add(kind); else next.delete(kind)
     setBusy(true)
     try {
-      const { subscribed } = await api.subscribe(detail.point.id, [...next])
-      onSaved(subscribed)
+      const { subscribed } = await api.subscribe(detail.point.id, { kinds: [...next] })
+      onSaved(subscribed, false)
       // the first subscription is the moment to ask for notifications
       if (on && push === 'off') setPush(await enablePush())
     } catch (problem) {
@@ -258,7 +348,24 @@ function Subscribe({ detail, user, onSignIn, onSaved, toast }: {
       ) : (
         <>
           <PushNotice state={push} onEnable={async () => setPush(await enablePush())} />
-          <p className="mt-3 mb-1 px-3 text-sm text-slate-500">{t.notifyAbout}</p>
+          <p className="mt-3 mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">{t.myCrops}</p>
+          <div className="flex flex-wrap gap-2">
+            {CROPS.map(crop => {
+              const onPoint = detail.point.crops.includes(crop)
+              const on = onPoint || detail.myCrops.includes(crop)
+              return (
+                <button type="button" key={crop} aria-pressed={on} disabled={busy || onPoint}
+                  onClick={() => void toggleCrop(crop, !on)}
+                  className={`h-10 rounded-full border px-3.5 text-[15px] transition disabled:cursor-default ${on
+                    ? 'border-teal-600 bg-teal-600 text-white' : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'}
+                    ${onPoint ? 'opacity-70' : ''}`}>
+                  {onPoint ? '✓ ' : ''}{CROP_ICON[crop]} {t.shared.crops[crop]}
+                </button>
+              )
+            })}
+          </div>
+          <p className="mt-2 text-[13px] leading-snug text-slate-500">{t.myCropsHint}</p>
+          <p className="mt-4 mb-1 px-3 text-sm text-slate-500">{t.notifyAbout}</p>
           <div className="-mx-3">
             {detail.kinds.map(kind => (
               <Toggle key={kind} icon={KIND_ICON[kind]} on={chosen.has(kind)} disabled={busy}

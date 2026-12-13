@@ -33,11 +33,11 @@ export function topLevel(risk: Partial<Record<KindId, Level>> | undefined): 0 | 
 }
 
 export const KIND_ICON: Record<KindId, string> = {
-  blight: '🥔', downy: '🍇', rain: '🌧️', storm: '⛈️', frost: '❄️', heat: '🔥'
+  blight: '🥔', downy: '🍇', rain: '🌧️', storm: '⛈️', frost: '❄️', heat: '🔥', bees: '🐝', spray: '💦', spraybees: '🌙'
 }
 
 export const CROP_ICON: Record<string, string> = {
-  potato: '🥔', tomato: '🍅', grape: '🍇', orchard: '🍎', vegetables: '🥬', field: '🌾'
+  potato: '🥔', tomato: '🍅', grape: '🍇', orchard: '🍎', vegetables: '🥬', field: '🌾', apiary: '🐝'
 }
 
 export const LEVEL_STYLE: Record<0 | Level, string> = {

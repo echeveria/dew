@@ -152,7 +152,7 @@ describe('points', () => {
     const detail = await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
     expect(detail.statusCode).toBe(200)
     const body = detail.json()
-    expect(body.kinds).toEqual(['blight', 'downy', 'rain', 'storm', 'frost', 'heat'])
+    expect(body.kinds).toEqual(['blight', 'downy', 'rain', 'storm', 'frost', 'heat', 'spray', 'spraybees'])
     expect(body.weather.days.length).toBeGreaterThan(1)
     expect(body.weather.steps.length).toBeGreaterThan(10)
     expect(body.weather.alerts.some((alert: { kind: string }) => alert.kind === 'blight')).toBe(true)
@@ -253,6 +253,47 @@ describe('warnings', () => {
     const count = pushed.length
     await notify(notifier, point)
     expect(pushed.length).toBe(count)
+  })
+
+  it('let each subscriber add what they grow at the point', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Селото', lat: 42.2, lon: 24.7, crops: ['vegetables'] } })
+    const id = made.json().point.id
+    const ana = await signIn('ana@example.org')
+    // a beekeeper with a vineyard: their crops bring their kinds, the point's stay
+    const grown = await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { crops: ['apiary', 'grape', 'vegetables'] } })
+    expect(grown.statusCode).toBe(200)
+    expect(grown.json().myCrops).toEqual(['apiary', 'grape'])
+    expect(grown.json().kinds).toEqual(expect.arrayContaining(['bees', 'downy', 'spray', 'spraybees', 'frost']))
+    expect(grown.json().subscribed).toEqual([])
+    // then they choose what to hear about; crops stay as they were
+    const chosen = await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { kinds: ['bees', 'spraybees', 'blight'] } })
+    expect(chosen.json().subscribed).toEqual(['bees', 'spraybees'])
+    const detail = (await context.app.inject({ method: 'GET', url: `/api/points/${id}`, headers: { cookie: ana } })).json()
+    expect(detail.myCrops).toEqual(['apiary', 'grape'])
+    expect(detail.kinds).toContain('bees')
+    // others still see only the point's crops
+    const other = (await context.app.inject({ method: 'GET', url: `/api/points/${id}` })).json()
+    expect(other.kinds).not.toContain('bees')
+    expect(other.weather.alerts.some((alert: { kind: string }) => alert.kind === 'bees' || alert.kind === 'downy')).toBe(false)
+    // dropping the apiary drops its kinds
+    const dropped = await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { crops: ['grape'] } })
+    expect(dropped.json().subscribed).toEqual(['spraybees'])
+    const bad = await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: ana }, payload: { crops: ['bananas'] } })
+    expect(bad.statusCode).toBe(400)
+  })
+
+  it('sends spraying windows for tomorrow only, without a level', async () => {
+    const boss = await signIn('boss@example.org')
+    const made = await context.app.inject({ method: 'POST', url: '/api/points', headers: { cookie: boss }, payload: { name: 'Нивата', lat: 42.2, lon: 24.7, crops: [] } })
+    const id = made.json().point.id
+    await context.app.inject({ method: 'PUT', url: `/api/subscriptions/${id}`, headers: { cookie: boss }, payload: { kinds: ['spray'] } })
+    await context.app.inject({ method: 'POST', url: '/api/push', headers: { cookie: boss }, payload: { endpoint: 'https://push.example/boss', keys: { p256dh: 'k', auth: 'a' } } })
+    await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
+    const point = context.db.prepare('SELECT * FROM points WHERE id = ?').get(id) as never
+    await notify({ db: context.db, pusher: { publicKey: '', send: async (device: PushRow, message: Message) => { pushed.push({ device, message }); return 'sent' as const } }, publicUrl: '', log: () => {} }, point)
+    expect(pushed.length).toBe(1)
+    expect(pushed[0].message.title).toBe('Нивата: Прозорец за пръскане')
   })
 
   it('unsubscribes when no kinds are left', async () => {

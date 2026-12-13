@@ -1,4 +1,4 @@
-import { evaluate, type Alert, type KindId } from '../../core/src/alerts.ts'
+import { evaluate, GOOD_NEWS, kindsFor, type Alert, type KindId } from '../../core/src/alerts.ts'
 import { localDate, parseMetNo, summarize, type Day, type Step } from '../../core/src/forecast.ts'
 import { dayName, isLang, SHARED, type Lang } from '../../core/src/i18n.ts'
 import type { Db, ForecastRow, PointRow, PushRow, SubscriptionRow } from './db.ts'
@@ -14,14 +14,24 @@ export interface Weather {
   alerts: Alert[]
 }
 
-// keyed by download and crops: new crops change which warnings apply
-const parsed = new Map<number, { fetchedAt: number; crops: string; weather: Weather }>()
+// keyed by download; every kind is worked out, for the point's crops and its subscribers' alike
+const parsed = new Map<number, { fetchedAt: number; weather: Weather }>()
 
-export function crops(point: PointRow): string[] {
+/** A JSON array of crops, as stored. */
+export function cropList(json: string): string[] {
   try {
-    const list = JSON.parse(point.crops)
+    const list = JSON.parse(json)
     return Array.isArray(list) ? list.filter((crop): crop is string => typeof crop === 'string') : []
   } catch { return [] }
+}
+
+export function crops(point: PointRow): string[] {
+  return cropList(point.crops)
+}
+
+/** The kinds a subscriber can choose: for the point's crops and their own. */
+export function kindsOf(point: Pick<PointRow, 'crops'>, subscription?: Pick<SubscriptionRow, 'crops'>): KindId[] {
+  return kindsFor([...cropList(point.crops), ...(subscription ? cropList(subscription.crops) : [])])
 }
 
 /** The stored forecast for a point, summed up; parsed once per download. */
@@ -29,12 +39,12 @@ export function weatherOf(db: Db, point: PointRow, today = localDate(Date.now())
   const row = db.prepare('SELECT * FROM forecasts WHERE point_id = ?').get(point.id) as ForecastRow | undefined
   if (!row) return null
   const cached = parsed.get(point.id)
-  let weather = cached?.fetchedAt === row.fetched_at && cached.crops === point.crops ? cached.weather : null
+  let weather = cached?.fetchedAt === row.fetched_at ? cached.weather : null
   if (!weather) {
     const forecast = parseMetNo(JSON.parse(row.body))
     const days = summarize(forecast)
-    weather = { updatedAt: forecast.updatedAt, fetchedAt: row.fetched_at, days, steps: forecast.steps, alerts: evaluate(days, crops(point)) }
-    parsed.set(point.id, { fetchedAt: row.fetched_at, crops: point.crops, weather })
+    weather = { updatedAt: forecast.updatedAt, fetchedAt: row.fetched_at, days, steps: forecast.steps, alerts: evaluate(days) }
+    parsed.set(point.id, { fetchedAt: row.fetched_at, weather })
   }
   // a forecast a day old still has a past; show from today on
   return {
@@ -64,9 +74,11 @@ export async function refresh(db: Db, source: ForecastSource, point: PointRow, n
  * From which level a kind is worth waking a phone for: disease watches
  * matter (spraying takes planning), a little rain does not.
  */
-const NOTIFY_FROM: Record<KindId, 1 | 2> = { blight: 1, downy: 1, rain: 2, storm: 2, frost: 2, heat: 2 }
+const NOTIFY_FROM: Record<KindId, 1 | 2> = { blight: 1, downy: 1, rain: 2, storm: 2, frost: 2, heat: 2, bees: 1, spray: 1, spraybees: 1 }
 /** How far ahead a warning is sent: the first days are the ones the forecast is good for. */
 const NOTIFY_DAYS = 3
+/** Spraying windows come for tomorrow only, one message a day: today's is too late to plan for. */
+const TOMORROW_ONLY: readonly KindId[] = ['spray', 'spraybees']
 
 export interface Notifier {
   db: Db
@@ -81,7 +93,9 @@ export async function notify({ db, pusher, publicUrl, log }: Notifier, point: Po
   const weather = weatherOf(db, point, today)
   if (!weather) return 0
   const lastDay = weather.days[NOTIFY_DAYS - 1]?.date ?? today
-  const due = weather.alerts.filter(alert => alert.level >= NOTIFY_FROM[alert.kind] && alert.date <= lastDay)
+  const tomorrow = localDate(Date.parse(`${today}T12:00:00Z`) + 86400_000)
+  const due = weather.alerts.filter(alert => alert.level >= NOTIFY_FROM[alert.kind] && alert.date <= lastDay
+    && (!TOMORROW_ONLY.includes(alert.kind) || alert.date === tomorrow))
   const subscriptions = db.prepare('SELECT * FROM subscriptions WHERE point_id = ?').all(point.id) as unknown as SubscriptionRow[]
   const sentBefore = db.prepare('SELECT 1 FROM sent_alerts WHERE point_id = ? AND kind = ? AND date = ? AND level >= ?')
   const markSent = db.prepare('INSERT OR IGNORE INTO sent_alerts (point_id, kind, date, level, sent_at) VALUES (?, ?, ?, ?, ?)')
@@ -91,11 +105,14 @@ export async function notify({ db, pusher, publicUrl, log }: Notifier, point: Po
     markSent.run(point.id, alert.kind, alert.date, alert.level, now)
     for (const subscription of subscriptions) {
       if (!(JSON.parse(subscription.kinds) as string[]).includes(alert.kind)) continue
+      if (!kindsOf(point, subscription).includes(alert.kind)) continue
       const user = db.prepare('SELECT lang FROM users WHERE id = ?').get(subscription.user_id) as { lang: string } | undefined
       const lang: Lang = isLang(user?.lang) ? user.lang : 'bg'
       const words = SHARED[lang]
       const message = {
-        title: `${point.name}: ${words.kinds[alert.kind].name} (${words.levels[alert.level]})`,
+        title: GOOD_NEWS.includes(alert.kind)
+          ? `${point.name}: ${words.kinds[alert.kind].name}`
+          : `${point.name}: ${words.kinds[alert.kind].name} (${words.levels[alert.level]})`,
         body: `${dayName(alert.date, lang)}. ${words.alert(alert)}`,
         url: `${publicUrl}/#/p/${point.id}`,
         tag: `${point.id}-${alert.kind}-${alert.date}`

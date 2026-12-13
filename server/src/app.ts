@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import { CROPS, isKind, kindsFor, worst } from '../../core/src/alerts.ts'
+import type { KindId } from '../../core/src/alerts.ts'
 import { localDate } from '../../core/src/forecast.ts'
 import { isLang, SHARED, type Lang } from '../../core/src/i18n.ts'
 import { hashToken, newCode, newToken, normalEmail } from './auth.ts'
@@ -8,7 +9,7 @@ import { openDb, type Db, type PointRow, type SubscriptionRow, type UserRow } fr
 import type { Mailer } from './mail.ts'
 import type { ForecastSource } from './metno.ts'
 import type { Pusher } from './push.ts'
-import { crops, refresh, weatherOf } from './weather.ts'
+import { cropList, crops, kindsOf, refresh, weatherOf } from './weather.ts'
 
 export interface Options {
   dbPath: string
@@ -208,7 +209,8 @@ export async function buildApp(options: Options): Promise<Context> {
       const weather = weatherOf(db, point)
       if (weather) {
         const soon = weather.days.slice(0, 3).map(day => day.date)
-        out.risk = worst(weather.alerts.filter(alert => soon.includes(alert.date)))
+        const kinds = kindsFor(crops(point))
+        out.risk = worst(weather.alerts.filter(alert => soon.includes(alert.date) && kinds.includes(alert.kind)))
         // the pin shows the weather now: the step under way, or the next one
         const now = Date.now()
         const step = weather.steps.find(s => Date.parse(s.time) + s.hours * 3600_000 > now)
@@ -269,18 +271,21 @@ export async function buildApp(options: Options): Promise<Context> {
     const weather = point.status === 'approved' ? weatherOf(db, point) : null
     const now = Date.now()
     const subscription = user ? (sql.subscription.get(user.id, point.id) as unknown as SubscriptionRow | undefined) : undefined
+    const kinds = kindsOf(point, subscription)
     return {
       point: pointOut(point, false),
       // what this person may change: everything (admin), or name, crops and note (who asked for it)
       canEdit: isAdmin(user) ? 'all' : mine ? 'own' : null,
-      kinds: kindsFor(crops(point)),
+      // the warnings for the point's crops and for what this person grows there
+      kinds,
       subscribed: subscription ? JSON.parse(subscription.kinds) : null,
+      myCrops: subscription ? cropList(subscription.crops) : [],
       weather: weather && {
         updatedAt: weather.updatedAt,
         days: weather.days.slice(0, 9),
         // the next two days hour by hour, for the chart
         steps: weather.steps.filter(step => Date.parse(step.time) >= now - 3600_000 && step.hours === 1).slice(0, 48),
-        alerts: weather.alerts,
+        alerts: weather.alerts.filter(alert => kinds.includes(alert.kind)),
         today: localDate(now)
       }
     }
@@ -323,13 +328,13 @@ export async function buildApp(options: Options): Promise<Context> {
       .run(next.name, next.lat, next.lon, next.crops, next.note, next.status, point.id)
     // a moved point needs a new forecast
     if (next.lat !== point.lat || next.lon !== point.lon) db.prepare('DELETE FROM forecasts WHERE point_id = ?').run(point.id)
-    // subscriptions keep only the kinds the new crops still have
+    // subscriptions keep only the kinds the new crops, or the subscriber's own, still have
     if (next.crops !== point.crops) {
-      const allowed = new Set(kindsFor(crops(next)))
       const subs = db.prepare('SELECT * FROM subscriptions WHERE point_id = ?').all(point.id) as unknown as SubscriptionRow[]
       for (const sub of subs) {
-        const kept = (JSON.parse(sub.kinds) as string[]).filter(kind => allowed.has(kind as never))
-        if (kept.length) db.prepare('UPDATE subscriptions SET kinds = ? WHERE user_id = ? AND point_id = ?').run(JSON.stringify(kept), sub.user_id, point.id)
+        const allowed = kindsOf(next, sub)
+        const kept = (JSON.parse(sub.kinds) as KindId[]).filter(kind => allowed.includes(kind))
+        if (kept.length || cropList(sub.crops).length) db.prepare('UPDATE subscriptions SET kinds = ? WHERE user_id = ? AND point_id = ?').run(JSON.stringify(kept), sub.user_id, point.id)
         else db.prepare('DELETE FROM subscriptions WHERE user_id = ? AND point_id = ?').run(sub.user_id, point.id)
       }
     }
@@ -353,9 +358,9 @@ export async function buildApp(options: Options): Promise<Context> {
   app.get('/api/subscriptions', (request, reply) => {
     const user = requireUser(request, reply)
     if (!user) return reply
-    const rows = db.prepare(`SELECT s.point_id, s.kinds, p.name FROM subscriptions s JOIN points p ON p.id = s.point_id
-      WHERE s.user_id = ? ORDER BY p.name`).all(user.id) as unknown as { point_id: number; kinds: string; name: string }[]
-    return { subscriptions: rows.map(row => ({ pointId: row.point_id, name: row.name, kinds: JSON.parse(row.kinds) })) }
+    const rows = db.prepare(`SELECT s.point_id, s.kinds, s.crops, p.name FROM subscriptions s JOIN points p ON p.id = s.point_id
+      WHERE s.user_id = ? ORDER BY p.name`).all(user.id) as unknown as { point_id: number; kinds: string; crops: string; name: string }[]
+    return { subscriptions: rows.map(row => ({ pointId: row.point_id, name: row.name, kinds: JSON.parse(row.kinds), crops: cropList(row.crops) })) }
   })
 
   app.put<{ Params: { pointId: string } }>('/api/subscriptions/:pointId', (request, reply) => {
@@ -363,17 +368,29 @@ export async function buildApp(options: Options): Promise<Context> {
     if (!user) return reply
     const point = sql.point.get(Number(request.params.pointId)) as unknown as PointRow | undefined
     if (!point || point.status !== 'approved') return fail(reply, 404, 'no-such-point')
-    const given = field(request.body, 'kinds')
-    if (!Array.isArray(given) || !given.every(isKind)) return fail(reply, 400, 'bad-kinds')
-    const allowed = new Set(kindsFor(crops(point)))
-    const kinds = [...new Set(given)].filter(kind => allowed.has(kind))
-    if (!kinds.length) {
-      db.prepare('DELETE FROM subscriptions WHERE user_id = ? AND point_id = ?').run(user.id, point.id)
-      return { subscribed: null }
+    // what they grow here besides the point's crops, and which kinds to hear
+    // about; either may be left out to keep it as it is
+    const before = sql.subscription.get(user.id, point.id) as unknown as SubscriptionRow | undefined
+    const givenKinds = field(request.body, 'kinds'), givenCrops = field(request.body, 'crops')
+    if (givenKinds !== undefined && (!Array.isArray(givenKinds) || !givenKinds.every(isKind))) return fail(reply, 400, 'bad-kinds')
+    if (givenCrops !== undefined && (!Array.isArray(givenCrops) || !givenCrops.every(crop => (CROPS as readonly unknown[]).includes(crop)))) {
+      return fail(reply, 400, 'bad-crops')
     }
-    db.prepare(`INSERT INTO subscriptions (user_id, point_id, kinds) VALUES (?, ?, ?)
-      ON CONFLICT(user_id, point_id) DO UPDATE SET kinds = excluded.kinds`).run(user.id, point.id, JSON.stringify(kinds))
-    return { subscribed: kinds }
+    const pointCrops = crops(point)
+    const myCrops = givenCrops !== undefined
+      ? [...new Set(givenCrops as string[])].filter(crop => !pointCrops.includes(crop))
+      : before ? cropList(before.crops) : []
+    const allowed = kindsOf(point, { crops: JSON.stringify(myCrops) })
+    const wanted: KindId[] = givenKinds !== undefined ? givenKinds as KindId[] : before ? JSON.parse(before.kinds) : []
+    const kinds = [...new Set(wanted)].filter(kind => allowed.includes(kind))
+    if (!kinds.length && !myCrops.length) {
+      db.prepare('DELETE FROM subscriptions WHERE user_id = ? AND point_id = ?').run(user.id, point.id)
+      return { subscribed: null, myCrops: [], kinds: allowed }
+    }
+    db.prepare(`INSERT INTO subscriptions (user_id, point_id, kinds, crops) VALUES (?, ?, ?, ?)
+      ON CONFLICT(user_id, point_id) DO UPDATE SET kinds = excluded.kinds, crops = excluded.crops`)
+      .run(user.id, point.id, JSON.stringify(kinds), JSON.stringify(myCrops))
+    return { subscribed: kinds, myCrops, kinds: allowed }
   })
 
   // ---------- notifications on this device ----------

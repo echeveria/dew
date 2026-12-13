@@ -22,6 +22,8 @@ export interface PointDetail {
   canEdit: 'all' | 'own' | null
   kinds: KindId[]
   subscribed: KindId[] | null
+  /** What this person grows at the point besides its own crops. */
+  myCrops: string[]
   weather: null | { updatedAt: string; days: Day[]; steps: Step[]; alerts: Alert[]; today: string }
 }
 
@@ -63,8 +65,9 @@ export const api = {
   editPoint: (id: number, changes: Partial<Pick<PointSummary, 'name' | 'crops' | 'note' | 'status' | 'lat' | 'lon'>>) =>
     call<{ point: PointSummary }>('PATCH', `/api/points/${id}`, changes),
   removePoint: (id: number) => call('DELETE', `/api/points/${id}`),
-  subscriptions: () => call<{ subscriptions: { pointId: number; name: string; kinds: KindId[] }[] }>('GET', '/api/subscriptions'),
-  subscribe: (pointId: number, kinds: KindId[]) => call<{ subscribed: KindId[] | null }>('PUT', `/api/subscriptions/${pointId}`, { kinds }),
+  subscriptions: () => call<{ subscriptions: { pointId: number; name: string; kinds: KindId[]; crops: string[] }[] }>('GET', '/api/subscriptions'),
+  subscribe: (pointId: number, change: { kinds?: KindId[]; crops?: string[] }) =>
+    call<{ subscribed: KindId[] | null; myCrops: string[]; kinds: KindId[] }>('PUT', `/api/subscriptions/${pointId}`, change),
   pushKey: () => call<{ key: string }>('GET', '/api/push/key'),
   addDevice: (subscription: PushSubscriptionJSON) => call('POST', '/api/push', subscription),
   removeDevice: (endpoint: string) => call('DELETE', '/api/push', { endpoint }),

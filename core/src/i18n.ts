@@ -21,9 +21,12 @@ const bg: Shared = {
     rain: { name: 'Дъжд', about: 'Над 5 мм за деня; над 20 мм е силен дъжд.' },
     storm: { name: 'Буря', about: 'Гръмотевици или пориви на вятъра над 15 м/с.' },
     frost: { name: 'Слана', about: 'Минимална температура до 2 °C; до 0 °C е сигурна слана.' },
-    heat: { name: 'Жега', about: 'Максимална температура над 32 °C.' }
+    heat: { name: 'Жега', about: 'Максимална температура над 32 °C.' },
+    bees: { name: 'Пчелите летят отново', about: 'Ден, в който пчелите ще летят след поне два дни без полет: светло, над 12 °C, вятър под 7 м/с, без дъжд.' },
+    spray: { name: 'Прозорец за пръскане', about: 'Най-дългият прозорец за утре: вятър 1–4 м/с, 8–25 °C, влажност над 40 %, без дъжд 4 часа след това.' },
+    spraybees: { name: 'Пръскане без пчели', about: 'Същият прозорец, но само в часове, когато пчелите не летят.' }
   },
-  crops: { potato: 'картофи', tomato: 'домати', grape: 'лозе', orchard: 'овощна градина', vegetables: 'зеленчуци', field: 'полски култури' },
+  crops: { potato: 'картофи', tomato: 'домати', grape: 'лозе', orchard: 'овощна градина', vegetables: 'зеленчуци', field: 'полски култури', apiary: 'пчелин' },
   levels: { 1: 'внимание', 2: 'опасност' },
   alert(alert) {
     const f = alert.facts
@@ -36,6 +39,11 @@ const bg: Shared = {
       case 'storm': return f.thunder ? `Гръмотевици, пориви до ${f.gust} м/с.` : `Пориви до ${f.gust} м/с.`
       case 'frost': return `Минимум ${f.tempMin.toFixed(0)} °C.`
       case 'heat': return `Максимум ${f.tempMax.toFixed(0)} °C.`
+      case 'bees': return f.exact
+        ? `След ${f.still} дни без полет пчелите ще летят ${f.hours} ч., от ${f.from} до ${f.to} ч.`
+        : `След ${f.still} дни без полет пчелите вероятно ще летят.`
+      case 'spray': return `Прозорец за пръскане от ${f.from} до ${f.to} ч. (${f.hours} ч.).`
+      case 'spraybees': return `Може да пръскаш, докато пчелите не летят: от ${f.from} до ${f.to} ч. (${f.hours} ч.).`
     }
   }
 }
@@ -47,9 +55,12 @@ const en: Shared = {
     rain: { name: 'Rain', about: 'Over 5 mm in a day; over 20 mm is heavy rain.' },
     storm: { name: 'Storm', about: 'Thunder, or gusts over 15 m/s.' },
     frost: { name: 'Frost', about: 'A minimum of 2 °C or less; 0 °C or less is certain frost.' },
-    heat: { name: 'Heat', about: 'A maximum over 32 °C.' }
+    heat: { name: 'Heat', about: 'A maximum over 32 °C.' },
+    bees: { name: 'Bees fly again', about: 'A day bees will fly after at least two days without: daylight, over 12 °C, wind below 7 m/s, no rain.' },
+    spray: { name: 'Spraying window', about: "Tomorrow's longest window: wind 1–4 m/s, 8–25 °C, humidity over 40 %, no rain for 4 hours after." },
+    spraybees: { name: 'Spraying without bees', about: 'The same window, in hours bees are not flying only.' }
   },
-  crops: { potato: 'potatoes', tomato: 'tomatoes', grape: 'vineyard', orchard: 'orchard', vegetables: 'vegetables', field: 'field crops' },
+  crops: { potato: 'potatoes', tomato: 'tomatoes', grape: 'vineyard', orchard: 'orchard', vegetables: 'vegetables', field: 'field crops', apiary: 'apiary' },
   levels: { 1: 'watch', 2: 'warning' },
   alert(alert) {
     const f = alert.facts
@@ -62,6 +73,11 @@ const en: Shared = {
       case 'storm': return f.thunder ? `Thunder, gusts up to ${f.gust} m/s.` : `Gusts up to ${f.gust} m/s.`
       case 'frost': return `A minimum of ${f.tempMin.toFixed(0)} °C.`
       case 'heat': return `A maximum of ${f.tempMax.toFixed(0)} °C.`
+      case 'bees': return f.exact
+        ? `After ${f.still} days without flight, bees will fly ${f.hours} h, from ${f.from}:00 to ${f.to}:00.`
+        : `After ${f.still} days without flight, bees will probably fly.`
+      case 'spray': return `A window for spraying from ${f.from}:00 to ${f.to}:00 (${f.hours} h).`
+      case 'spraybees': return `You can spray while bees stay home: from ${f.from}:00 to ${f.to}:00 (${f.hours} h).`
     }
   }
 }

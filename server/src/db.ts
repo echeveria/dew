@@ -8,7 +8,7 @@ export interface PointRow {
   status: 'pending' | 'approved' | 'rejected'; requested_by: number | null; created_at: number
 }
 export interface ForecastRow { point_id: number; body: string; fetched_at: number; expires_at: number; last_modified: string | null }
-export interface SubscriptionRow { user_id: number; point_id: number; kinds: string }
+export interface SubscriptionRow { user_id: number; point_id: number; kinds: string; crops: string }
 export interface PushRow { id: number; user_id: number; endpoint: string; p256dh: string; auth: string }
 
 // One file holds everything. Times are milliseconds since the epoch.
@@ -67,11 +67,13 @@ export function openDb(path: string): Db {
       expires_at INTEGER NOT NULL,
       last_modified TEXT
     );
-    -- which warnings a person wants for a point; kinds is a JSON array
+    -- which warnings a person wants for a point, and what they grow there
+    -- besides the point's own crops; both JSON arrays
     CREATE TABLE IF NOT EXISTS subscriptions (
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       point_id INTEGER NOT NULL REFERENCES points(id) ON DELETE CASCADE,
       kinds TEXT NOT NULL,
+      crops TEXT NOT NULL DEFAULT '[]',
       PRIMARY KEY (user_id, point_id)
     );
     -- a person's devices that take notifications (Web Push)
@@ -93,6 +95,9 @@ export function openDb(path: string): Db {
       PRIMARY KEY (point_id, kind, date, level)
     );
   `)
+  // databases from before subscribers had crops of their own
+  const columns = db.prepare('PRAGMA table_info(subscriptions)').all() as { name: string }[]
+  if (!columns.some(column => column.name === 'crops')) db.exec("ALTER TABLE subscriptions ADD COLUMN crops TEXT NOT NULL DEFAULT '[]'")
   return db
 }
 

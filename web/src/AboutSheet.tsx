@@ -12,6 +12,11 @@ const KINDS: { kind: KindId; crops?: string }[] = [
   { kind: 'rain' }, { kind: 'storm' }, { kind: 'frost' }, { kind: 'heat' }
 ]
 
+// not dangers but chances: when work can be done
+const HELPS: { kind: KindId; crops?: string }[] = [
+  { kind: 'spray' }, { kind: 'spraybees' }, { kind: 'bees', crops: '🐝' }
+]
+
 export function AboutSheet({ onClose }: { onClose(): void }) {
   const t = useT()
   const a = t.about
@@ -58,25 +63,39 @@ export function AboutSheet({ onClose }: { onClose(): void }) {
       </Section>
 
       <Section title={a.kindsTitle}>
-        <ul className="grid gap-2">
-          {KINDS.map(({ kind, crops }) => (
-            <li key={kind} className="flex gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/60">
-              <span className="text-2xl leading-none" aria-hidden="true">{KIND_ICON[kind]}</span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline gap-2">
-                  <span className="font-medium text-slate-900 dark:text-white">{t.shared.kinds[kind].name}</span>
-                  <span className="ml-auto shrink-0 text-xs text-slate-500 dark:text-slate-400">{crops ? `${a.onlyFor} ${crops}` : a.everyPoint}</span>
-                </div>
-                <p className="mt-0.5 text-[13px] leading-snug text-slate-600 dark:text-slate-300">{t.shared.kinds[kind].about}</p>
-              </div>
-            </li>
-          ))}
-        </ul>
+        <Kinds list={KINDS} />
+      </Section>
+
+      <Section title={a.helpsTitle}>
+        <p className="mb-3 text-sm leading-snug text-slate-600 dark:text-slate-300">{a.helpsIntro}</p>
+        <Kinds list={HELPS} />
+        <p className="mt-3 text-sm leading-snug text-slate-500 dark:text-slate-400">{a.helpsNote}</p>
       </Section>
 
       <Button onClick={onClose} className="mt-6 w-full">{a.start}</Button>
       <Credits forecastBy={t.forecastBy} sourceCode={t.sourceCode} />
     </Sheet>
+  )
+}
+
+function Kinds({ list }: { list: { kind: KindId; crops?: string }[] }) {
+  const t = useT()
+  const a = t.about
+  return (
+    <ul className="grid gap-2">
+      {list.map(({ kind, crops }) => (
+        <li key={kind} className="flex gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-slate-800/60">
+          <span className="text-2xl leading-none" aria-hidden="true">{KIND_ICON[kind]}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-baseline gap-2">
+              <span className="font-medium text-slate-900 dark:text-white">{t.shared.kinds[kind].name}</span>
+              <span className="ml-auto shrink-0 text-xs text-slate-500 dark:text-slate-400">{crops ? `${a.onlyFor} ${crops}` : a.everyPoint}</span>
+            </div>
+            <p className="mt-0.5 text-[13px] leading-snug text-slate-600 dark:text-slate-300">{t.shared.kinds[kind].about}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
   )
 }
 
