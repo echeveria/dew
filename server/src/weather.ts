@@ -74,7 +74,10 @@ export async function refresh(db: Db, source: ForecastSource, point: PointRow, n
  * From which level a kind is worth waking a phone for: disease watches
  * matter (spraying takes planning), a little rain does not.
  */
-const NOTIFY_FROM: Record<KindId, 1 | 2> = { blight: 1, downy: 1, rain: 2, storm: 2, frost: 2, heat: 2, bees: 1, spray: 1, spraybees: 1 }
+const NOTIFY_FROM: Record<KindId, 1 | 2> = {
+  blight: 1, downy: 1, powdery: 1, botrytis: 1, scab: 1, fireblight: 1, wintercold: 2,
+  rain: 2, storm: 2, frost: 2, heat: 2, bees: 1, spray: 1, spraybees: 1
+}
 /** How far ahead a warning is sent: the first days are the ones the forecast is good for. */
 const NOTIFY_DAYS = 3
 /** Spraying windows come for tomorrow only, one message a day: today's is too late to plan for. */

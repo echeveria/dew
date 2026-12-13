@@ -18,9 +18,14 @@ const bg: Shared = {
   kinds: {
     blight: { name: 'Мана по картофите', about: 'Критерии на Хътън: два поредни дни с минимум ≥10 °C и поне 6 часа влажност ≥90 %.' },
     downy: { name: 'Мана по лозата', about: 'Правилото 3–10: средна температура ≥10 °C и ≥10 мм дъжд за денонощие-две (април–август).' },
+    powdery: { name: 'Брашнеста мана по лозата', about: 'По индекса на Гублер–Томас: поредни дни с поне 6 часа подред при 21–30 °C. Вторият ден е внимание, третият – опасност (април–септември).' },
+    botrytis: { name: 'Сиво гниене по лозата', about: 'Поне 15 часа мокри листа и гроздове при средно 15–25 °C; 24 часа е опасност (май–октомври).' },
+    wintercold: { name: 'Зимен студ по лозата', about: 'Минимум до −15 °C е внимание, до −18 °C е опасност: измръзват зимуващите пъпки.' },
+    scab: { name: 'Струпясване по ябълката и крушата', about: 'Таблицата на Милс: колко часа листата стоят мокри при каква температура, за да се заразят. Март–юли.' },
+    fireblight: { name: 'Огнен пригор', about: 'Опростен модел Maryblyt за април и май: средно ≥15,6 °C, намокряне и натрупана топлина над 18,3 °C. Точността е ниска: Роса не знае кога точно цъфтят дърветата, а без цвят няма заразяване.' },
     rain: { name: 'Дъжд', about: 'Над 5 мм за деня; над 20 мм е силен дъжд.' },
     storm: { name: 'Буря', about: 'Гръмотевици или пориви на вятъра над 15 м/с.' },
-    frost: { name: 'Слана', about: 'Минимална температура до 2 °C; до 0 °C е сигурна слана.' },
+    frost: { name: 'Слана', about: 'Минимална температура до 2 °C; до 0 °C е сигурна слана. При ясна и тиха нощ и до 4 °C, защото земята изстива повече от въздуха.' },
     heat: { name: 'Жега', about: 'Максимална температура над 32 °C.' },
     bees: { name: 'Пчелите летят отново', about: 'Ден, в който пчелите ще летят след поне два дни без полет: светло, над 12 °C, вятър под 7 м/с, без дъжд.' },
     spray: { name: 'Прозорец за пръскане', about: 'Най-дългият прозорец за утре: вятър 1–4 м/с, 8–25 °C, влажност над 40 %, без дъжд 4 часа след това.' },
@@ -37,7 +42,14 @@ const bg: Shared = {
       case 'downy': return `${f.rain} мм дъжд за денонощие-две при средно ${f.tempMean} °C: условия за първично заразяване.`
       case 'rain': return `${f.rain} мм дъжд.`
       case 'storm': return f.thunder ? `Гръмотевици, пориви до ${f.gust} м/с.` : `Пориви до ${f.gust} м/с.`
-      case 'frost': return `Минимум ${f.tempMin.toFixed(0)} °C.`
+      case 'frost': return f.ground
+        ? `Минимум ${f.tempMin.toFixed(0)} °C, но нощта е ясна и тиха: земята може да замръзне.`
+        : `Минимум ${f.tempMin.toFixed(0)} °C.`
+      case 'wintercold': return `Минимум ${f.tempMin.toFixed(0)} °C: опасност за зимуващите пъпки.`
+      case 'scab': return `${f.hours} ч. мокри листа при средно ${f.temp} °C (нужни са около ${f.needed} ч.): условия за заразяване.`
+      case 'powdery': return `${f.days} поредни дни с поне 6 часа при 21–30 °C.`
+      case 'botrytis': return `${f.hours} ч. мокро при средно ${f.temp} °C.`
+      case 'fireblight': return `Средно ${f.tempMean} °C, намокряне и ${f.heat} градусочаса над 18,3 °C за три дни. Приблизително: важи само ако дърветата цъфтят.`
       case 'heat': return `Максимум ${f.tempMax.toFixed(0)} °C.`
       case 'bees': return f.exact
         ? `След ${f.still} дни без полет пчелите ще летят ${f.hours} ч., от ${f.from} до ${f.to} ч.`
@@ -52,9 +64,14 @@ const en: Shared = {
   kinds: {
     blight: { name: 'Potato blight', about: 'Hutton criteria: two days in a row with a minimum of 10 °C or more and at least 6 hours of humidity at 90 % or more.' },
     downy: { name: 'Grape downy mildew', about: 'The 3-10 rule: a mean of 10 °C or more and 10 mm of rain or more over a day or two (April to August).' },
+    powdery: { name: 'Grape powdery mildew', about: 'After the Gubler-Thomas index: days in a row with at least 6 hours on end at 21–30 °C. The second day is a watch, the third a warning (April to September).' },
+    botrytis: { name: 'Grey mould on grapes', about: 'At least 15 hours of wet leaves and bunches at a mean of 15–25 °C; 24 hours is a warning (May to October).' },
+    wintercold: { name: 'Winter cold in the vineyard', about: 'A minimum of −15 °C or less is a watch, −18 °C a warning: the dormant buds freeze.' },
+    scab: { name: 'Apple and pear scab', about: "Mills' table: how long leaves must stay wet at a given temperature to be infected. March to July." },
+    fireblight: { name: 'Fire blight', about: 'A simplified Maryblyt for April and May: a mean of 15.6 °C or more, a wetting, and heat gathered above 18.3 °C. Accuracy is low: Rosa does not know when the trees bloom, and without blossoms there is no infection.' },
     rain: { name: 'Rain', about: 'Over 5 mm in a day; over 20 mm is heavy rain.' },
     storm: { name: 'Storm', about: 'Thunder, or gusts over 15 m/s.' },
-    frost: { name: 'Frost', about: 'A minimum of 2 °C or less; 0 °C or less is certain frost.' },
+    frost: { name: 'Frost', about: 'A minimum of 2 °C or less; 0 °C or less is certain frost. On a clear, calm night 4 °C already, as the ground cools more than the air.' },
     heat: { name: 'Heat', about: 'A maximum over 32 °C.' },
     bees: { name: 'Bees fly again', about: 'A day bees will fly after at least two days without: daylight, over 12 °C, wind below 7 m/s, no rain.' },
     spray: { name: 'Spraying window', about: "Tomorrow's longest window: wind 1–4 m/s, 8–25 °C, humidity over 40 %, no rain for 4 hours after." },
@@ -71,7 +88,14 @@ const en: Shared = {
       case 'downy': return `${f.rain} mm of rain over a day or two at a mean of ${f.tempMean} °C: conditions for primary infection.`
       case 'rain': return `${f.rain} mm of rain.`
       case 'storm': return f.thunder ? `Thunder, gusts up to ${f.gust} m/s.` : `Gusts up to ${f.gust} m/s.`
-      case 'frost': return `A minimum of ${f.tempMin.toFixed(0)} °C.`
+      case 'frost': return f.ground
+        ? `A minimum of ${f.tempMin.toFixed(0)} °C, but the night is clear and calm: the ground may freeze.`
+        : `A minimum of ${f.tempMin.toFixed(0)} °C.`
+      case 'wintercold': return `A minimum of ${f.tempMin.toFixed(0)} °C: a danger to the dormant buds.`
+      case 'scab': return `${f.hours} h of wet leaves at a mean of ${f.temp} °C (about ${f.needed} h are needed): conditions for infection.`
+      case 'powdery': return `${f.days} days in a row with at least 6 hours at 21–30 °C.`
+      case 'botrytis': return `${f.hours} h wet at a mean of ${f.temp} °C.`
+      case 'fireblight': return `A mean of ${f.tempMean} °C, a wetting and ${f.heat} degree-hours above 18.3 °C over three days. Rough: it holds only if the trees are in bloom.`
       case 'heat': return `A maximum of ${f.tempMax.toFixed(0)} °C.`
       case 'bees': return f.exact
         ? `After ${f.still} days without flight, bees will fly ${f.hours} h, from ${f.from}:00 to ${f.to}:00.`

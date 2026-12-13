@@ -15,6 +15,7 @@ export interface Step {
   rainMax: number | null // mm, the wetter end of the range
   thunder: number | null // probability of thunder, %
   symbol: string // MET Norway's symbol code, e.g. "rainshowers_day"
+  cloud?: number | null // cloud cover, %
 }
 
 export interface Forecast {
@@ -48,7 +49,15 @@ export interface Day {
   sprayKnown: boolean // the working hours are all in one-hour steps, so the windows below are known
   spray: Window | null // the longest window for spraying, by the weather alone
   sprayNoBees: Window | null // the same, in hours bees are not flying
+  clearCalmMin: number | null // the lowest night temperature under a clear, calm sky (ground frost), see CLEAR_CALM
+  wetPeriods: WetPeriod[] // wet spells that end this day, for scab and grey mould
+  warmRun: number // the longest run of hours at 21 to 30 °C, for powdery mildew
+  hot: boolean // an hour at 35 °C or more
+  degreeHours: number // degree-hours above 18.3 °C, for fire blight
 }
+
+/** A spell of wet leaves: rain, or humidity at WET_RH or more; one dry hour does not end it. */
+export interface WetPeriod { hours: number; temp: number; exact: boolean }
 
 export const WET_RH = 90
 export const TIME_ZONE = 'Europe/Sofia'
@@ -80,6 +89,7 @@ export function parseMetNo(raw: unknown): Forecast {
       dew: num(now.dew_point_temperature),
       gust: num(now.wind_speed_of_gust),
       fog: num(now.fog_area_fraction),
+      cloud: num(now.cloud_area_fraction),
       rain: num(details.precipitation_amount) ?? 0,
       rainMax: num(details.precipitation_amount_max),
       thunder: num(details.probability_of_thunder),
@@ -119,6 +129,7 @@ export function summarize(forecast: Forecast): Day[] {
   const bees = beeFlight(hours)
   const sprayAny = sprayWindows(hours, 'weather')
   const sprayBees = sprayWindows(hours, 'bees')
+  const wet = wetPeriods(hours)
   const workDays = new Set(hours.filter(h => h.hour >= SPRAY.first && h.hour < SPRAY.last).map(h => h.date))
   const notExact = new Set(hours.filter(h => !h.exact && h.hour >= SPRAY.first && h.hour < SPRAY.last).map(h => h.date))
   const days: Day[] = []
@@ -151,7 +162,9 @@ export function summarize(forecast: Forecast): Day[] {
       beeTo: flight?.to ?? null,
       sprayKnown: workDays.has(date) && !notExact.has(date),
       spray: sprayAny.get(date) ?? null,
-      sprayNoBees: sprayBees.get(date) ?? null
+      sprayNoBees: sprayBees.get(date) ?? null,
+      ...dayHours(hours.filter(hour => hour.date === date)),
+      wetPeriods: wet.get(date) ?? []
     })
   }
   return days
@@ -170,6 +183,7 @@ export interface Hour {
   gust: number | null
   rain: number // mm in this hour
   thunder: boolean
+  cloud: number | null
 }
 
 /**
@@ -191,11 +205,63 @@ export function hoursOf(forecast: Forecast): Hour[] {
         temp: joined ? step.temp + (next.temp - step.temp) * (k / step.hours) : step.temp,
         rh: step.rh, wind: step.wind, gust: step.gust,
         rain: step.rain / step.hours,
-        thunder: step.symbol.includes('thunder') || (step.thunder ?? 0) >= 30
+        thunder: step.symbol.includes('thunder') || (step.thunder ?? 0) >= 30,
+        cloud: step.cloud ?? null
       })
     }
   })
   return out
+}
+
+/**
+ * A clear, calm night: little cloud and little wind let the ground lose its
+ * heat, so it can freeze while the air at 2 m is still a few degrees above.
+ */
+export const CLEAR_CALM = { cloudMax: 30, windMax: 2 }
+
+/** What the hour-by-hour rules need from one day's hours. */
+function dayHours(hours: Hour[]): Pick<Day, 'clearCalmMin' | 'warmRun' | 'hot' | 'degreeHours'> {
+  let clearCalmMin: number | null = null, run = 0, warmRun = 0, degreeHours = 0
+  for (const hour of hours) {
+    if (hour.sun < 0 && hour.cloud !== null && hour.cloud <= CLEAR_CALM.cloudMax && hour.wind <= CLEAR_CALM.windMax) {
+      clearCalmMin = clearCalmMin === null ? hour.temp : Math.min(clearCalmMin, hour.temp)
+    }
+    run = hour.temp >= 21 && hour.temp <= 30 ? run + 1 : 0
+    warmRun = Math.max(warmRun, run)
+    degreeHours += Math.max(0, hour.temp - 18.3)
+  }
+  return { clearCalmMin, warmRun, hot: hours.some(hour => hour.temp >= 35), degreeHours: Math.round(degreeHours) }
+}
+
+/** The wet spells, by the local day each ends on. */
+export function wetPeriods(hours: Hour[]): Map<string, WetPeriod[]> {
+  const result = new Map<string, WetPeriod[]>()
+  let current: { hours: number; tempSum: number; exact: boolean; end: Hour } | null = null
+  let dry = 0
+  const close = () => {
+    if (!current) return
+    const list = result.get(current.end.date) ?? []
+    list.push({ hours: current.hours, temp: Math.round(current.tempSum / current.hours * 10) / 10, exact: current.exact })
+    result.set(current.end.date, list)
+    current = null
+  }
+  for (const hour of hours) {
+    if (hour.rain > 0 || hour.rh >= WET_RH) {
+      if (!current) current = { hours: 0, tempSum: 0, exact: true, end: hour }
+      current.hours += 1 + dry // a dry hour inside a spell counts as wet
+      current.tempSum += hour.temp * (1 + dry)
+      current.exact &&= hour.exact
+      current.end = hour
+      dry = 0
+    } else if (current && dry === 0) {
+      dry = 1
+    } else {
+      close()
+      dry = 0
+    }
+  }
+  close()
+  return result
 }
 
 // Honeybees fly in daylight from about 12 °C, in wind below about 7 m/s,

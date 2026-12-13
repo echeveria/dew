@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import type { KindId } from '../../core/src/alerts.ts'
+import { ROUGH, type KindId } from '../../core/src/alerts.ts'
 import { useT } from './texts.ts'
 import { Button, Credits, Section, Sheet, SheetHeader } from './ui.tsx'
 import { KIND_ICON } from './weather.ts'
@@ -8,7 +8,8 @@ import { KIND_ICON } from './weather.ts'
 // itself on the first visit, and from the name at the top after that.
 
 const KINDS: { kind: KindId; crops?: string }[] = [
-  { kind: 'blight', crops: '🥔🍅' }, { kind: 'downy', crops: '🍇' },
+  { kind: 'blight', crops: '🥔🍅' }, { kind: 'downy', crops: '🍇' }, { kind: 'powdery', crops: '🍇' },
+  { kind: 'botrytis', crops: '🍇' }, { kind: 'wintercold', crops: '🍇' }, { kind: 'scab', crops: '🍎' }, { kind: 'fireblight', crops: '🍎' },
   { kind: 'rain' }, { kind: 'storm' }, { kind: 'frost' }, { kind: 'heat' }
 ]
 
@@ -89,6 +90,7 @@ function Kinds({ list }: { list: { kind: KindId; crops?: string }[] }) {
           <div className="min-w-0 flex-1">
             <div className="flex items-baseline gap-2">
               <span className="font-medium text-slate-900 dark:text-white">{t.shared.kinds[kind].name}</span>
+              {ROUGH.includes(kind) && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-900/50 dark:text-amber-100">{a.rough}</span>}
               <span className="ml-auto shrink-0 text-xs text-slate-500 dark:text-slate-400">{crops ? `${a.onlyFor} ${crops}` : a.everyPoint}</span>
             </div>
             <p className="mt-0.5 text-[13px] leading-snug text-slate-600 dark:text-slate-300">{t.shared.kinds[kind].about}</p>

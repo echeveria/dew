@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { evaluate, kindsFor, worst } from '../src/alerts.ts'
+import { evaluate, kindsFor, millsHours, worst } from '../src/alerts.ts'
 import type { Day, Forecast, Step } from '../src/forecast.ts'
 import { hoursOf, localDate, parseMetNo, summarize, sunElevation } from '../src/forecast.ts'
 import { SHARED } from '../src/i18n.ts'
@@ -186,5 +186,64 @@ describe('spraying', () => {
     expect(days.some(day => day.sprayKnown)).toBe(true)
     expect(days.filter(day => !day.sprayKnown).every(day => day.spray === null)).toBe(true)
     expect(hoursOf(parseMetNo(sample)).length).toBeGreaterThan(200)
+  })
+})
+
+describe('more warnings', () => {
+  const kinds = (days: Day[], crops: string[], kind: string) => evaluate(days, crops).filter(alert => alert.kind === kind)
+
+  it('frost: a clear, calm night freezes the ground before the air', () => {
+    const clear = hours('2025-04-10', h => (h < 7 ? 3 : 12), () => 70, 0, () => 1).map(step => ({ ...step, cloud: 10 }))
+    const [alert] = kinds(summarize(forecast(clear)), [], 'frost')
+    expect(alert).toMatchObject({ level: 1, facts: { ground: 1 } })
+    expect(SHARED.bg.alert(alert)).toContain('ясна и тиха')
+    // the same night under cloud is no frost
+    const cloudy = clear.map(step => ({ ...step, cloud: 90 }))
+    expect(kinds(summarize(forecast(cloudy)), [], 'frost')).toEqual([])
+  })
+
+  it('winter cold kills vine buds from -15 °C', () => {
+    const days = summarize(forecast(hours('2025-01-10', () => -16, () => 70), hours('2025-01-11', () => -19, () => 70)))
+    // the helper's hours are in summer time, so in January each day takes an hour of the next
+    const levels = kinds(days, ['grape'], 'wintercold').map(alert => alert.level)
+    expect(levels).toContain(1)
+    expect(levels).toContain(2)
+    expect(kinds(days, ['potato'], 'wintercold')).toEqual([])
+  })
+
+  it("scab follows Mills' table", () => {
+    expect(millsHours(10)).toBe(11)
+    expect(millsHours(20)).toBe(6)
+    expect(millsHours(0)).toBeNull()
+    // 10 °C, wet from 6:00 to 18:00: 12 hours, a light infection
+    const light = hours('2025-04-10', () => 10, h => (h >= 6 && h < 18 ? 95 : 60))
+    expect(kinds(summarize(forecast(light)), ['orchard'], 'scab')[0]).toMatchObject({ level: 1, facts: { hours: 12, needed: 11 } })
+    // wet all day: 24 hours, well past half as long again
+    const long = hours('2025-04-10', () => 10, () => 95)
+    expect(kinds(summarize(forecast(long, hours('2025-04-11', () => 10, () => 60))), ['orchard'], 'scab')[0].level).toBe(2)
+    // out of season
+    expect(kinds(summarize(forecast(hours('2025-10-10', () => 10, () => 95))), ['orchard'], 'scab')).toEqual([])
+  })
+
+  it('powdery mildew: the second warm day in a row is a watch, the third a warning', () => {
+    const warm = (date: string) => hours(date, h => (h >= 9 && h < 19 ? 26 : 17), () => 60)
+    const alerts = kinds(summarize(forecast(warm('2025-06-10'), warm('2025-06-11'), warm('2025-06-12'))), ['grape'], 'powdery')
+    expect(alerts.map(alert => [alert.date, alert.level])).toEqual([['2025-06-11', 1], ['2025-06-12', 2]])
+  })
+
+  it('grey mould needs a long, mild wet spell', () => {
+    const wet = hours('2025-06-10', () => 18, h => (h < 20 ? 95 : 60))
+    expect(kinds(summarize(forecast(wet)), ['grape'], 'botrytis')[0]).toMatchObject({ level: 1, facts: { hours: 20 } })
+    const cold = hours('2025-06-10', () => 10, h => (h < 20 ? 95 : 60))
+    expect(kinds(summarize(forecast(cold)), ['grape'], 'botrytis')).toEqual([])
+  })
+
+  it('fire blight needs warmth, a wetting and gathered heat, and says it is rough', () => {
+    const hot = (date: string, rain = 0) => hours(date, h => (h >= 10 && h < 18 ? 27 : 14), () => 60, rain)
+    const days = summarize(forecast(hot('2025-04-20'), hot('2025-04-21'), hot('2025-04-22', 3)))
+    const [alert] = kinds(days, ['orchard'], 'fireblight')
+    expect(alert).toMatchObject({ date: '2025-04-22', level: 2 })
+    expect(SHARED.bg.alert(alert)).toContain('Приблизително')
+    expect(SHARED.bg.kinds.fireblight.about).toContain('Точността е ниска')
   })
 })

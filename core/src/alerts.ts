@@ -6,7 +6,8 @@ import type { Day } from './forecast.ts'
 // rather than a danger (GOOD_NEWS): they are not warnings and do not colour
 // a pin. A new kind is one more entry in KINDS and its texts in i18n.ts.
 
-export type KindId = 'blight' | 'downy' | 'rain' | 'storm' | 'frost' | 'heat' | 'bees' | 'spray' | 'spraybees'
+export type KindId = 'blight' | 'downy' | 'powdery' | 'botrytis' | 'wintercold' | 'scab' | 'fireblight'
+  | 'rain' | 'storm' | 'frost' | 'heat' | 'bees' | 'spray' | 'spraybees'
 export type Level = 1 | 2
 
 export interface Alert {
@@ -101,15 +102,138 @@ const storm: KindRule = {
   }
 }
 
-/** Air at 2 m: at 2 °C the ground can already freeze on a clear night. */
+/**
+ * Air at 2 m: at 2 °C the ground can already freeze. Under a clear, calm
+ * night sky the ground cools further, so there 4 °C is a watch and 2 °C a
+ * warning.
+ */
 const frost: KindRule = {
   id: 'frost',
   crops: [],
   evaluate(days) {
     return days.flatMap(day => {
-      const level: Level | 0 = day.tempMin <= 0 ? 2 : day.tempMin <= 2 ? 1 : 0
-      return level ? [{ kind: 'frost' as const, date: day.date, level, facts: { tempMin: day.tempMin } }] : []
+      const air: Level | 0 = day.tempMin <= 0 ? 2 : day.tempMin <= 2 ? 1 : 0
+      const clear = day.clearCalmMin
+      const ground: Level | 0 = clear === null ? 0 : clear <= 2 ? 2 : clear <= 4 ? 1 : 0
+      const level = Math.max(air, ground) as Level | 0
+      return level ? [{ kind: 'frost' as const, date: day.date, level, facts: { tempMin: day.tempMin, ground: ground > air ? 1 : 0 } }] : []
     })
+  }
+}
+
+/** Winter cold that kills the dormant buds of vines: -15 °C a watch, -18 °C a warning. */
+const wintercold: KindRule = {
+  id: 'wintercold',
+  crops: ['grape'],
+  evaluate(days) {
+    return days.flatMap(day => {
+      const level: Level | 0 = day.tempMin <= -18 ? 2 : day.tempMin <= -15 ? 1 : 0
+      return level ? [{ kind: 'wintercold' as const, date: day.date, level, facts: { tempMin: day.tempMin } }] : []
+    })
+  }
+}
+
+/**
+ * The hours leaves must stay wet for a light apple scab infection, by the
+ * mean temperature of the wet spell: Mills' table as revised by MacHardy and
+ * Gadoury (1989). Outside 1 to 26 °C there is no infection.
+ */
+const MILLS: [number, number][] = [[1, 41], [2, 35], [3, 30], [4, 28], [5, 21], [6, 18], [7, 15], [8, 13], [9, 12], [10, 11],
+  [11, 9], [12, 8], [13, 7], [16, 7], [17, 6], [24, 6], [25, 8], [26, 11]]
+
+export function millsHours(temp: number): number | null {
+  if (temp < MILLS[0][0] || temp > MILLS.at(-1)![0]) return null
+  for (let i = 1; i < MILLS.length; i++) {
+    const [t0, h0] = MILLS[i - 1], [t1, h1] = MILLS[i]
+    if (temp <= t1) return h0 + (h1 - h0) * (temp - t0) / (t1 - t0)
+  }
+  return null
+}
+
+/** Apple and pear scab, March to July: a light infection is a watch, half as long again a warning. */
+const scab: KindRule = {
+  id: 'scab',
+  crops: ['orchard'],
+  evaluate(days) {
+    const alerts: Alert[] = []
+    for (const day of days) {
+      const month = Number(day.date.slice(5, 7))
+      if (month < 3 || month > 7) continue
+      let best: Alert | null = null
+      for (const spell of day.wetPeriods) {
+        const needed = millsHours(spell.temp)
+        if (needed === null || spell.hours < needed) continue
+        const level: Level = spell.hours >= needed * 1.5 && spell.exact ? 2 : 1
+        if (!best || level > best.level) best = { kind: 'scab', date: day.date, level, facts: { hours: spell.hours, temp: spell.temp, needed: Math.round(needed) } }
+      }
+      if (best) alerts.push(best)
+    }
+    return alerts
+  }
+}
+
+/**
+ * Grape powdery mildew, April to September, after the Gubler-Thomas index:
+ * days with at least six hours in a row at 21 to 30 °C. The second such day
+ * in a row is a watch, the third a warning; an hour at 35 °C breaks the run.
+ */
+const powdery: KindRule = {
+  id: 'powdery',
+  crops: ['grape'],
+  evaluate(days) {
+    const alerts: Alert[] = []
+    let run = 0
+    for (const day of days) {
+      const month = Number(day.date.slice(5, 7))
+      if (month < 4 || month > 9 || day.hoursCovered < FULL_DAY) { run = 0; continue }
+      run = day.warmRun >= 6 && !day.hot ? run + 1 : 0
+      if (run >= 2) alerts.push({ kind: 'powdery', date: day.date, level: run >= 3 && day.hourly ? 2 : 1, facts: { days: run } })
+    }
+    return alerts
+  }
+}
+
+/** Grey mould on grapes, May to October: 15 hours wet at a mean of 15 to 25 °C is a watch, 24 a warning. */
+const botrytis: KindRule = {
+  id: 'botrytis',
+  crops: ['grape'],
+  evaluate(days) {
+    const alerts: Alert[] = []
+    for (const day of days) {
+      const month = Number(day.date.slice(5, 7))
+      if (month < 5 || month > 10) continue
+      const spells = day.wetPeriods.filter(spell => spell.temp >= 15 && spell.temp <= 25 && spell.hours >= 15)
+      if (!spells.length) continue
+      const spell = spells.reduce((a, b) => (b.hours > a.hours ? b : a))
+      const level: Level = spell.hours >= 24 && spell.exact ? 2 : 1
+      alerts.push({ kind: 'botrytis', date: day.date, level, facts: { hours: spell.hours, temp: spell.temp } })
+    }
+    return alerts
+  }
+}
+
+/**
+ * Fire blight on pears and apples, a simplified Maryblyt for April and May,
+ * taken as the time of bloom: a mean of 15.6 °C or more, a wetting (rain or
+ * two hours of wet air), and the heat of three days, in degree-hours above
+ * 18.3 °C. All three are a warning; the first two with half the heat a
+ * watch. Rough: it does not know when the trees actually bloom.
+ */
+const fireblight: KindRule = {
+  id: 'fireblight',
+  crops: ['orchard'],
+  evaluate(days) {
+    const alerts: Alert[] = []
+    days.forEach((day, index) => {
+      const month = Number(day.date.slice(5, 7))
+      if (month < 4 || month > 5 || day.hoursCovered < FULL_DAY) return
+      const heat = days.slice(Math.max(0, index - 2), index + 1).reduce((sum, d) => sum + d.degreeHours, 0)
+      const wetting = day.rain >= 0.25 || day.wetHours >= 2
+      if (!wetting || day.tempMean < 15.6) return
+      const level: Level | 0 = heat >= 110 ? 2 : heat >= 55 ? 1 : 0
+      if (level) alerts.push({ kind: 'fireblight', date: day.date, level, facts: { tempMean: round(day.tempMean), heat } })
+    })
+    return alerts
   }
 }
 
@@ -159,7 +283,10 @@ function sprayRule(id: 'spray' | 'spraybees'): KindRule {
   }
 }
 
-export const KINDS: readonly KindRule[] = [blight, downy, rain, storm, frost, heat, bees, sprayRule('spray'), sprayRule('spraybees')]
+export const KINDS: readonly KindRule[] = [blight, downy, powdery, botrytis, wintercold, scab, fireblight,
+  rain, storm, frost, heat, bees, sprayRule('spray'), sprayRule('spraybees')]
+/** Kinds whose rule is a rough guide: the app says that their accuracy is low. */
+export const ROUGH: readonly KindId[] = ['fireblight']
 /** Kinds that tell of a chance, not a danger. */
 export const GOOD_NEWS: readonly KindId[] = ['bees', 'spray', 'spraybees']
 export const isWarning = (alert: Alert): boolean => !GOOD_NEWS.includes(alert.kind)

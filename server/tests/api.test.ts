@@ -152,7 +152,7 @@ describe('points', () => {
     const detail = await context.app.inject({ method: 'GET', url: `/api/points/${id}` })
     expect(detail.statusCode).toBe(200)
     const body = detail.json()
-    expect(body.kinds).toEqual(['blight', 'downy', 'rain', 'storm', 'frost', 'heat', 'spray', 'spraybees'])
+    expect(body.kinds).toEqual(['blight', 'downy', 'powdery', 'botrytis', 'wintercold', 'rain', 'storm', 'frost', 'heat', 'spray', 'spraybees'])
     expect(body.weather.days.length).toBeGreaterThan(1)
     expect(body.weather.steps.length).toBeGreaterThan(10)
     expect(body.weather.alerts.some((alert: { kind: string }) => alert.kind === 'blight')).toBe(true)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CROPS, isWarning, type Alert, type KindId } from '../../core/src/alerts.ts'
+import { CROPS, isWarning, ROUGH, type Alert, type KindId } from '../../core/src/alerts.ts'
 import type { Day, Step } from '../../core/src/forecast.ts'
 import { dayName } from '../../core/src/i18n.ts'
 import { localDate } from '../../core/src/forecast.ts'
@@ -369,7 +369,7 @@ function Subscribe({ detail, user, onSignIn, onSaved, toast }: {
           <div className="-mx-3">
             {detail.kinds.map(kind => (
               <Toggle key={kind} icon={KIND_ICON[kind]} on={chosen.has(kind)} disabled={busy}
-                title={t.shared.kinds[kind].name} detail={t.shared.kinds[kind].about}
+                title={ROUGH.includes(kind) ? `${t.shared.kinds[kind].name} · ${t.rough}` : t.shared.kinds[kind].name} detail={t.shared.kinds[kind].about}
                 onChange={on => void toggle(kind, on)} />
             ))}
           </div>
